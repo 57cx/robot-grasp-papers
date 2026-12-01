@@ -6,7 +6,7 @@
   "language": "zh-CN",
   "url": "https://57cx.github.io/robot-grasp-papers/",
   "base_path": "/robot-grasp-papers/",
-  "updated": "2026-11-30T11:56:26+08:00",
+  "updated": "2026-12-01T19:29:05+08:00",
   "sections": [
     {
       "id": "overview",
@@ -43,8 +43,8 @@
   "counts": {
     "papers": 145
   },
-  "latest_digest": "2026-11-26",
-  "latest_arxiv_raw": "2026-11-30",
+  "latest_digest": "2026-11-30",
+  "latest_arxiv_raw": "2026-12-01",
   "hardware": [
     "Unitree GO2 EDU",
     "AgileX PiPER",

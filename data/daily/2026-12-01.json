@@ -1,0 +1,340 @@
+{
+  "date": "2026-12-01",
+  "source_query": "基于 data/arxiv_raw/2026-12-01.json（arXiv API 自动抓取，回溯 7 天，窗口 2026-11-24 19:29 至 2026-12-01 19:29 北京时间，fetched_at 为 2026-12-01T19:29:05+08:00）。该文件共 129 篇未解读候选，且声明已排除更早 raw 文件中出现过的条目；从中选出与腿臂操作、移动操作、精细抓取、手眼标定及 GO2+PiPER+RealSense 最相关的 11 篇。每篇标题、作者、链接已对照 arxiv.org 摘要页核对一致（查询时间约 2026-12-02T09:50+08:00）。解读当日（2026-12-02）的 raw 文件在 main 上尚未出现（截至撰写时今日的 Fetch arXiv Action 尚未开始；该 Action 近期多在北京时间 11:00 之后落地）。11-30 已有解读（PR #14）；11-27、11-28、11-29 的 raw 条目数为 0。本批只处理最新未解读且有候选的文件 12-01。未收录人形全身/网球/HUMANO 基准、两栖腿仿真、纯代步与隧道导航、驾驶 VLA、空间抓取、以及多数仅在仿真里微调的通用 VLA 工程论文。",
+  "overview_zh": "12-02 的 raw 还没上主分支，这次读的是最新未解读的 12-01 候选，一共 129 篇，是近一周积压后的大批量更新。最值得先看的是两篇直接撞上 han 硬件的工作。QuadArm-VLA 在宇树 Go2 加 ARX X5 臂上做全身 VLA：前置 RealSense D435、腕部 D405，和 han 的相机组合一致；先用全身 RL 发现臂体协调并作为 VR 遥操作接口，再把协调改写成“臂关节目标 + 臂座滚俯仰 + 基座速度”的解耦接口，微调 π0.5 后，单个多任务策略在五项移动、接触丰富和受约束操作上平均任务进度 91%，强光照和背景变化下掉到 68%，物体/布局变化下 62%，代码声明将开源。RCVGrasp 更直接：真机就是 AgileX PiPER 六轴臂，用局部表面几何做零样本平行爪抓取，合成数据上分类准确率 98%，10 个未见物体里成功 9 个，失败的马克杯是空心物体接近时碰撞，代码已公开。第三条线是移动操作和标定：MoMa-MO 在宇树 B2+Z1 上用带属性记忆的大模型规划绕障或推障，五个障碍实例任务成功率 88%，有绕行时完成时间降 31.8%、基座行程降 48.9%；HECK 不做棋盘格，只用深度图、关节角和机器人模型做手眼标定，三种真实深度传感器上中位误差低于 2 cm，Franka 上 25 个相机位姿里 76% 低于 2 cm，棋盘格对照是 40%。抓取方面，DiNBV-Grasp 用 D435i 做距离感知的两阶段下次最佳视角，五处真实杂乱场景总体成功率 52%（26/50），代码已公开；Reach-to-Push 则在仿真里教四足移动操作平台用手臂推而非先抓，立方体/圆柱期末成功率 77.0%/90.2%，正文没有真机。",
+  "items": [
+    {
+      "title": "QuadArm-VLA: Shaping Vision-Language-Action Systems for General Quadrupedal Whole-Body Loco-Manipulation",
+      "authors": [
+        "Zhiming Xu",
+        "Xu Li",
+        "Yi Zou",
+        "Lei Zhao",
+        "Jiawei He"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2611.40244",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：人形全身 VLA 可以靠动作重定向拿到运动参考，但四足加臂没有可直接对应的运动学本体，既不好学臂体协调，也不好给 VLA 一个能精确执行的动作接口。做法：把“发现协调”和“执行”分开。先在仿真里训练全身强化学习控制器，把末端位姿和基座速度映射到全部关节，既当运动生成器，也当 VR 遥操作接口；相对 RoboDuet，末端位置和姿态误差分别降 70% 和 81%。再把学到的协调改写成解耦控制器：臂关节目标由位置环高精度跟踪，学习到的基座策略同时跟踪基座速度和臂座滚转、俯仰。相对原全身控制器，有效可达工作空间扩大 22%，末端位置误差再降 34%。最后在该结构化接口上微调预训练的 π0.5，形成 QuadArm-VLA。真机是宇树 Go2 加 6 自由度 ARX X5 臂和夹爪，前置 RealSense D435、腕部 RealSense D405 提供两路 RGB，Livox Mid-360S 做激光惯性里程计，机载 Orin 跑全身控制器和 ROS2，控制器 50 Hz。五项真实任务包括移动抓放、抽屉操作、移动推箱、移动搬运和擦白板。",
+      "analysis_zh": "结果：同一套 VLA 配方下，结构化接口在五项任务上都拿到最高进度；需要精确抓取或接触时，直接用全身控制器不够用。单个多任务策略平均任务进度 91%（每项 10 次试验，按阶段累计进度）。去掉训练期实时分块（TTRTC）后，移动抓放从 90% 降到 33%，抽屉操作从 78% 降到 0%。解耦接口把 π0.5 的抽屉进度从 40% 提到 78%，把 GR00T N1.7 从 0% 提到 62%，但仍选用 π0.5 作主干。强光照和背景变化下平均进度 68%，其中抽屉从 80% 掉到 40%；训练时随机改变亮度对比度饱和度反而降到 56%。物体/布局变化下平均 62%：移动搬运仍 100%、移动抓放 87%，抽屉和擦白板 50%，推箱只有 25%。数据量上，直接微调时移动搬运 200 条演示可到 100% 进度，推箱要 400 条才到 90%；先在移动抓放（400 条）和抽屉（500 条）上中期训练后，搬运用 50 条就能从 50% 提到 80%，100 条到 100%，推箱 100 条可到 65%。局限：依赖该本体上的示教数据，没有评估中期训练模型迁到其他四足加臂变体时的数据效率；项目页目前没有给出代码仓库，论文写明会开源，复现前需确认是否已发布。",
+      "relevance_zh": "今天和 han 硬件、课题对得最近的一篇：本体就是宇树 Go2 加臂的移动操作，相机正好是前置 D435 和腕部 D405，中间件是 ROS2，任务覆盖移动抓放、抽屉、推箱和搬运。臂是 ARX X5 不是 PiPER，控制接口和安装几何不能原样搬运，但“仿真里发现全身协调 → VR 遥操作采数 → 解耦接口上微调 π0.5”这条流水线，可以直接作为 GO2 EDU+PiPER 的对照方案。额外依赖 Livox 里程计和机载 Orin，han 如果暂时没有雷达，世界系末端遥操作要另找定位。代码若开源，优先复现解耦控制器和动作接口，不要默认把 91% 进度当成自己平台的成功率。",
+      "score": 9.8,
+      "priority": "高",
+      "tags": [
+        "四足",
+        "Unitree Go2",
+        "全身控制",
+        "loco-manipulation",
+        "VLA",
+        "π0.5",
+        "RealSense D435",
+        "RealSense D405",
+        "ROS2",
+        "真机",
+        "遥操作"
+      ]
+    },
+    {
+      "title": "Zero-Shot Grasping from Local Surface Geometry",
+      "authors": [
+        "Jayalekshmi Jayakumar",
+        "Eric Haden",
+        "Matthew Pan",
+        "Michael Greenspan"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2611.39951",
+      "categories": [
+        "cs.CV"
+      ],
+      "summary_zh": "问题：未见物体的抓取往往依赖物体模型、全局表征或大规模标注，换场景就不好用。做法：RCVGrasp 把平行爪抓取表示成一对对应夹爪接触的三维表面补丁，把是否可抓写成补丁对上的二分类；网络完全在按几何约束程序生成的合成数据上训练，不用物体网格、CAD 或 RGB，只看点云局部几何。真机用 AgileX PiPER 六轴臂；场景点云来自两套独立立体视觉，每套是两台树莓派 HQ 相机（Sony IMX477），OpenCV 标定、校正后用 StereoSGBM 求视差并配准到同一坐标系。每个物体表面采样 150 个抓取点，由模型排序补丁对，再把最高分的一对变成夹爪位姿，用逆解检查可达性后执行：先张开接近、闭合、收回，再把物体转 90° 以确认抓稳。代码和数据公开：https://github.com/JJayaL/RCVGrasp。",
+      "analysis_zh": "结果：合成测试集（500 对可抓、500 对不可抓）上分类准确率 98%，同一几何规则的解析分类器只有 72.4%。物体网格实验覆盖 LINEMOD 和 YCB 中的十个模型。真机 10 个物体中 9 次抓取成功；失败的是马克杯，夹爪接近时与物体碰撞，模型给出的接触对未通过运动学检查，作者认为方法在空心物体上不容易给出可执行抓取。局限：只评估几何可行性，没有显式建模摩擦、柔顺和接触动力学；目前依赖多视角立体，在密集堆叠里的效率还要再做；只针对平行爪。摘要写“可靠的真机未见物抓取”，但真机样本量是 10 个物体各一次流程，不宜当成大规模统计成功率。",
+      "relevance_zh": "真机臂就是 AgileX PiPER，和 han 的硬件直接对齐，平行爪抓取流程也可以对照。差别在感知：论文用两套树莓派立体相机，不是 RealSense D435i/D405。若把输入改成 RealSense 点云，局部补丁分类器仍值得试，但立体配准、手眼和接近方向搜索都要按自己的相机重做。代码已公开，建议先在 PiPER 上用 D405/D435i 点云复现补丁采样和排序，并专门测杯、碗这类空心物体。",
+      "score": 9.2,
+      "priority": "高",
+      "tags": [
+        "抓取",
+        "零样本",
+        "点云",
+        "AgileX PiPER",
+        "平行爪",
+        "真机",
+        "开源"
+      ]
+    },
+    {
+      "title": "MoMa-MO: LLM-Guided Mobile Manipulation Among Movable Obstacles with Attribute-Grounded Obstacle Memory",
+      "authors": [
+        "Qijin Song",
+        "Weibang Bai"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2611.36101",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：移动操作时障碍常挡住目标或放置点，只绕行可能很远或失败；推开障碍又取决于能否推动，而载重、摩擦等事先看不到。做法：MoMa-MO 用大模型规划导航、推障和目标操作，并引入 Attribute-Grounded Obstacle Memory（AGOM），把语义和几何属性、可推动性估计、推障结果记成持久记录；计划在推不动时根据执行反馈改写。真机是宇树 B2 四足加 Z1 臂，配 RGB-D 相机和激光雷达，任务是有障碍挡住路线或接近时的目标抓放；障碍只允许推，抓放留给目标物体。可推动性评估用 GPT-5.6 Sol。",
+      "analysis_zh": "结果：在五个障碍实例上总体任务成功率 88%，并能在重复观察中纠正最初的可推动判断、在推不动后改计划。有可用绕行的对照里，任务成功率和纯导航相同，成功试验的平均完成时间降 31.8%，平均基座行程降 48.9%。局限：障碍交互目前只有推；失败集中在清障是否完成的确认，以及搬运过程中目标物体没拿稳。摘要和正文都没有给出开源代码仓库。作者与 11-30 解读的 GazeSplat 是同一实验室。",
+      "relevance_zh": "课题上很贴近：四足加臂的移动抓放，还要在杂乱环境里决定绕还是推。平台是 B2+Z1，比 GO2 EDU+PiPER 更大更强，88% 不能直接当自己的成功率。思路可以迁：给障碍建带属性的记忆，把大模型的计划钉在可推动性的执行反馈上。依赖 RGB-D、雷达和大模型在线调用；han 若先在 GO2 上做“挡路就推或绕”，可以先复现记忆结构和计划改写，本体控制和抓稳要按 PiPER 重做。没有官方代码的话，工程量不小。",
+      "score": 8.9,
+      "priority": "高",
+      "tags": [
+        "移动操作",
+        "四足",
+        "Unitree B2",
+        "大模型",
+        "真机"
+      ]
+    },
+    {
+      "title": "Checkerboard No More: Camera Self-Calibration from Robot Kinematics",
+      "authors": [
+        "Yingjia Zhang",
+        "Meryl Zhang",
+        "Yunhao Cao",
+        "Yu Xiang",
+        "Kuan Fang"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2611.41721",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：手眼标定通常靠人工棋盘格，录好的数据没法补做。做法：HECK 只用深度图、关节角和机器人模型。在候选相机外参下渲染机器人，用完全在仿真里训练的点云网络，把渲染深度和观测深度比较，迭代修正并打分；外参固定而机器人外形随构型变化，所以要在多个构型上交叉验证。机器人可以自由运动时，再用强化学习策略挑选更有信息量的构型。无需真实训练数据。",
+      "analysis_zh": "结果：同一套权重用在三种真实深度传感器设定上，中位误差低于 2 cm，AUC 比各设定最强的基于 RGB 的估计器高 8 到 29 个点；文中给出的三组中位误差/AUC 约为 1.74 cm/70.3、1.50 cm/84.9、1.82 cm/77.4，数据来自 DROID-100、实验室 ZED 2i 记录，以及 RealSense D415 与 Azure Kinect 采集的 RoboKeyGen。真机 Franka 加 ZED 2i，25 个与实验室集不重叠的相机位姿、同等观测预算下，76% 的误差低于 2 cm，棋盘格流程是 40%。局限：需要深度、已知内参，前三帧里机器人必须运动，窗口内其他运动物体会干扰初始化；机器人几乎始终出镜很少的视角仍然难，DROID-100 的 100 个视角里有 11 个误差仍高于 10 cm；方法还不会判断证据是否足够；一次标定大约两分钟；评估目前只在 Franka 上，网络按本体各训一套，其他手臂还没测。正文没有给出开源代码仓库。",
+      "relevance_zh": "对 han 很实用：PiPER 加 RealSense 做抓取和视觉伺服，首先就要手眼标定。HECK 不依赖棋盘格，输入是深度、关节和 URDF，和 D435i/D405 对得上。但网络要按 PiPER 的模型重新在仿真里训练，论文只在 Franka 上做了在线实验，不能把 76% 直接当成 PiPER 的结果。如果代码未公开，需要自己实现渲染比较和构型选择；即便只做离线标定，这个思路也值得用来给已有演示数据补外参。",
+      "score": 8.7,
+      "priority": "高",
+      "tags": [
+        "手眼标定",
+        "深度相机",
+        "RealSense",
+        "仿真到真机",
+        "真机"
+      ]
+    },
+    {
+      "title": "A Reach-to-Push Curriculum for Learning Non-Prehensile Loco-Manipulation Across Object Families",
+      "authors": [
+        "Ebasa Temesgen",
+        "Minghao Zou",
+        "Maria Gini",
+        "Karthik Desingh"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2611.39775",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：用手臂推，可以在不先抓住的情况下挪动又大又不规则的物体，但以物体移动为奖励时，机器人很难先学到有用的接触。做法：在四足移动操作平台上做分层强化学习。高层同时输出平面基座速度和六个臂关节目标，底层冻结的步行策略负责稳住腿；训练时先奖励末端靠近物体附近采样点，再把奖励重心转到把物体推到目标位姿。在 Isaac Lab 里用 4096 个并行环境、对 50 个立方体和 50 个圆柱做 PPO。项目页：https://reach-to-push.github.io。",
+      "analysis_zh": "结果：每类 500 个分布内测试物体上，期末成功率立方体 77.0%、圆柱 90.2%，成功标准是物体保持直立且终点位置和朝向达标（结论中写为 10 cm 和 10° 以内）。质量超出训练范围时成功率明显下降（立方体期末 36.4%、圆柱 41.4%），摩擦单独外推仍较好（69.0%/88.6%）。另在一把椅子上用仿真提供的物体属性训练，策略也能推 7 把未见椅和 5 个桌、推车、花盆网格；椅子策略在 12 个未见物体上达到 58.2%，但测试时直接观察物体属性，去掉这些输入后是否可靠仍是问题。后期加入停稳阶段后平均成功率从 60.6% 提到 70.0%，几何变化下倾倒增多。局限：正文只报告仿真，没有真机；失败来自滑动阻力过大、摩擦过低冲过目标、细高物体易倒，以及近目标时位置和朝向修正互相干扰。",
+      "relevance_zh": "和 han 的腿臂一体课题同方向：基座走路、手臂接触、不先抓也能挪物。层次结构（高层管基座速度和臂关节、底层管腿）很适合 GO2+PiPER。但目前是 Isaac Lab 仿真，没写具体哪一款四足和臂，也没有 sim2real 数字，不能直接部署。若要在 GO2 上试，需要自己接 Unitree 步行策略和 PiPER 关节接口，并先在仿真里复现课程奖励，再考虑域随机化。",
+      "score": 8.4,
+      "priority": "高",
+      "tags": [
+        "四足",
+        "loco-manipulation",
+        "强化学习",
+        "非抓取操作",
+        "仿真"
+      ]
+    },
+    {
+      "title": "DiNBV-Grasp: Real-Time, Distance-Aware Two-Stage Next-Best-View Planning for Robotic Grasping",
+      "authors": [
+        "Zilong Xie",
+        "Jingyu Gong",
+        "Xin Tan",
+        "Zhizhong Zhang",
+        "Yanyun Qu",
+        "Lizhuang Ma",
+        "Yuan Xie"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2611.36201",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：杂乱遮挡里常用下次最佳视角（NBV）再抓，但现有方法往往假设任意距离拍一张就够；抓取感知质量其实对观察距离很敏感，最优距离还随物体类别和尺度变。做法：DiNBV-Grasp 分两阶段。第一阶段把大视觉语言模型蒸馏成轻量规划器，做全局语义探视并给出初始抓取假设；第二阶段在机械臂接近过程中，用轻量打分网络显式建模距离与抓取成功概率，挑最有信息的中间观测做最终抓取预测。真机是 Franka Emika Panda 加 Intel RealSense D435i，ROS 2 和 MoveIt2 做规划，抓取执行用 Contact-GraspNet。代码：https://github.com/XieZilongAI/DiNBV-Grasp。",
+      "analysis_zh": "结果：仿真里相对启发式选点，五种操作方法、两个测试划分上平均成功率提高 2.41 到 5.89 个百分点。加入深度、距离和类别先验后，ResNet-18 的 Seen/Unseen ASR 从 47.92%/44.09% 提到 59.30%/54.06%；再加可及性特征可到 65.91%/59.31%，但延迟超过 210 ms。DINOv3-Base 在不到 48 ms 时达到 65.62%/58.42%。小物体需要近距离（d<30 cm），大物体在中等距离置信度最高。五处真实杂乱场景中，完整系统在所有场景取得或并列最高成功率，总体 52%（26/50），每场景第一阶段观察数从对照的 3.80–4.90 降到 2.20–4.40，平均 2.90 次；每物 10 次试验，第二阶段打分器在少量真实图像上做了微调。局限：仿真用的是吸盘，真机 Contact-GraspNet 的夹爪设定与 PiPER 平行爪不同；总体 52% 说明杂乱场景仍然难；需要少量真机图像微调第二阶段。",
+      "relevance_zh": "相机就是 D435i，而且论文明确讨论了 RealSense 近处缺深度、远处丢细节的问题，对 han 用 D435i/D405 做抓取视角选择很有参考。栈是 ROS 2，代码已开源。臂是 Franka、仿真还是吸盘，不能把 52% 直接搬到 PiPER。建议先在 RealSense 上复现“先语义探视、接近时再按距离打分”的两阶段流程，把最终抓取器换成自己的平行爪检测。",
+      "score": 8.3,
+      "priority": "高",
+      "tags": [
+        "抓取",
+        "视觉伺服",
+        "RealSense D435i",
+        "ROS2",
+        "真机",
+        "开源"
+      ]
+    },
+    {
+      "title": "Metric-VLA: Closing the Loop Between 3D Object Pose and Action",
+      "authors": [
+        "Weihang Li",
+        "Junwen Huang",
+        "Muayad Chalabi",
+        "Yuan Feng",
+        "Yuming Li",
+        "Junsheng Ding",
+        "Yuan Tian",
+        "Can Lin",
+        "Slobodan Ilic",
+        "Benjamin Busam"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2611.37830",
+      "categories": [
+        "cs.RO",
+        "cs.CV"
+      ],
+      "summary_zh": "问题：VLA 常做不好“把瓶子向右移 10 厘米”这类度量指令，因为它通常不显式跟踪物体走了多远、还差多少。做法：Metric-VLA 把三维物体位姿和动作直接闭环。目标推理器结合视觉定位和几何组合，把指令变成物体的三维目标位姿；两个连续位姿 token 把当前位姿和到目标的残差送给动作专家。每一动作块之后，无 CAD 的跟踪器融合视觉轨迹和夹爪运动学，更新物体位姿和目标残差。项目页：https://colin-de.github.io/Metric-VLA/。",
+      "analysis_zh": "结果：作者提出仿真基准 LIBERO-Pose 和真机基准 ROP，用达到的物体位姿评分。LIBERO-Pose 上，Metric-VLA 把七个学习基线中最强的总体成功率从 17.4% 提到 71.3%；ROP 上相对 π0.5 从 24.0% 提到 72.7%。新颖处是把度量目标写成可更新的位姿条件，而不是让策略从图像里暗含距离。局限：依赖物体跟踪质量，遮挡或跟踪漂移时残差会错；需要把视觉定位和几何组成做对，工程比纯端到端 VLA 重。摘要未写开源仓库，需看项目页是否提供代码。",
+      "relevance_zh": "han 若用 RealSense 做带距离和相对位置的指令（挪一点、放左边），这条“位姿 token + 残差闭环”比只靠语言更稳。真机基准 ROP 说明可以上实物，但平台不是 GO2+PiPER，跟踪和手眼都要按自己的相机重做。建议先读目标推理和跟踪更新，再考虑接到 PiPER 的末端控制上。",
+      "score": 8,
+      "priority": "中",
+      "tags": [
+        "VLA",
+        "三维位姿",
+        "视觉伺服",
+        "真机"
+      ]
+    },
+    {
+      "title": "AIRoA MoMa: A Fleet-Scale Platform for Mobile-Manipulation Data Collection, Conversion, and VLA Pre-Training",
+      "authors": [
+        "Ryosuke Takanami",
+        "Petr Khrapchenkov",
+        "Jumpei Arima",
+        "Takuya Okubo",
+        "Genki Sano",
+        "Akinobu Mizutani",
+        "Tomohiro Motoda",
+        "Kensuke Chiyoma",
+        "Masafumi Takahashi",
+        "Akihito Goto",
+        "Yueh-Hua Wu",
+        "Hakaru Tamukoh",
+        "Hiroshi Bito",
+        "Yukiyasu Domae",
+        "Yusuke Iwasawa",
+        "Yutaka Matsuo",
+        "Tetsuya Ogata",
+        "Kei Ota",
+        "Tatsuya Matsushima"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2611.40310",
+      "categories": [
+        "cs.RO",
+        "cs.LG"
+      ],
+      "summary_zh": "问题：移动操作（如货架补货）的演示必须同时包含底盘运动和物体操作，跨场地采集还要流程一致，但成品数据集往往看不出记录、检查和筛选是怎么做的。做法：AIRoA MoMa 平台用 56 台丰田 Human Support Robot 在 8 个场地采集超过 80,000 小时遥操作数据，并记录每一步的顺序和结果，便于在保留任务上下文的前提下挑选单步。发布 rebake，把 ROS 记录转成 LeRobot 回合；发布成功步骤数据集 AIRoA MoMa 5k（5,025 小时）。在 15,952 小时内部数据上持续预训练 π0.5，并公开检查点和训练代码。",
+      "analysis_zh": "结果：微调后的策略在五个任务的 14 个步骤上、各从指定初始状态测试，70 次真机试验成功 60 次（85.7%）。价值主要在工程：步骤级记录、ROS 到 LeRobot 的转换、以及可继续预训练的移动操作数据和检查点。局限：本体是丰田 HSR 轮式移动操作机器人，不是四足加臂；85.7% 是按步骤、从指定初始状态测的，不是整段长程任务的现场随机初始化。数据体量很大，个人实验室难以按同样规模复现采集，更现实的是用公开数据和转换工具。",
+      "relevance_zh": "对 han 的直接用处是数据采集规范：遥操作时记下每一步成败，ROS 袋用 rebake 转成 LeRobot，再拿 π0.5 做继续预训练或微调。HSR 的底盘、传感器和 PiPER+GO2 不同，不能直接部署公开检查点，但数据格式和筛选流程可以照着做小规模家用/实验室采集。",
+      "score": 7.8,
+      "priority": "中",
+      "tags": [
+        "移动操作",
+        "遥操作",
+        "VLA",
+        "π0.5",
+        "数据集",
+        "真机"
+      ]
+    },
+    {
+      "title": "RAAG: Training-Free Retrieval-Augmented Action Generation Guided by Gripper--Object Geometry from Successful Experience",
+      "authors": [
+        "Jiaqi Li",
+        "Guangming Wang",
+        "Shuntian Zheng",
+        "Zitong Zhang",
+        "Hoang Hai Pham",
+        "Yu Fang",
+        "Sai Gu",
+        "Hesheng Wang",
+        "Yu Guan"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2611.41672",
+      "categories": [
+        "cs.RO",
+        "cs.CV"
+      ],
+      "summary_zh": "问题：VLA 只根据当前观测出动作，分布一变就脆；世界模型能给前瞻但又增加训练或测试开销。做法：RAAG 是免训练框架，从成功记忆里检索未来目标来增强冻结的 VLA。作者把成功轨迹拆成“场景相关的运动路径”和“可迁移的夹爪–物体相对几何”；路径换场景可能失效，相对几何仍可当作目标。系统按夹爪–物体关系检索、把成功关系重定向到当前场景，再按策略风险和检索可靠性门控；怎么走到目标仍由冻结 VLA 决定，避免直接复用旧动作。代码和数据：https://github.com/JiaqiLi404/RAAG。",
+      "analysis_zh": "结果：在五个基准、两个仿真器和一台真机上，RAAG 明显提升冻结 VLA 在分布外的表现，把 OpenVLA-OFT 在 ManiSkill3 OOD 上的成功率从 24.0% 提到 69.6%。额外推理开销在单 GPU 上约 38.6% 延迟，双 GPU 上检索与 VLA 并行时仅 3.0 ms。新颖处是检索的是可重定向的相对几何，而不是整段动作。局限：依赖成功记忆的覆盖和质量；几何检索在严重遮挡或夹爪–物体关系估计不准时会误导；真机具体平台和试验次数摘要未展开，需看论文和仓库。",
+      "relevance_zh": "如果 han 已经在 PiPER 上微调过 VLA，又想少做重训、提高换位摆放后的成功率，这是比较好接的一层：先存成功回合的夹爪–物体几何，测试时检索并门控。代码已开源。前提是能稳定估计夹爪和物体的相对位姿，RealSense 深度和手眼标定要先做好。不要把仿真里 24% 到 69.6% 的涨幅直接当成真机提升。",
+      "score": 7.7,
+      "priority": "中",
+      "tags": [
+        "VLA",
+        "抓取",
+        "检索增强",
+        "真机",
+        "开源"
+      ]
+    },
+    {
+      "title": "Harness$^2$: Building Robotic Harnesses with a VLM Harness for Fine-Grained Manipulation",
+      "authors": [
+        "Zekai Li",
+        "Jiayi Yu",
+        "Jinlu Zhang",
+        "Leyao Wei",
+        "Xinze Liu",
+        "Zekun Qi",
+        "Yuxuan Wan",
+        "Luyang Niu",
+        "Sikai Liang",
+        "Ruixi Yu",
+        "Xuchuan Chen",
+        "Zhuo Cao",
+        "Dairu Liu",
+        "Yintianrun Zhang",
+        "YingSheng Zhang",
+        "He Wang",
+        "Yizhou Wang",
+        "Li Yi"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2611.41846",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：基于视觉语言模型的机器人智能体在通用操作基准上已经领先，但毫米级对齐和稳定接触的精细操作仍然失败；缺的不是能写进提示词的工具，而是要训练出来的精细感知和快速可靠控制，而按任务手写训练流程成本高。做法：Harness² 让编码智能体在仿真里自动搭建“挽具”：为视觉语言模型控制不好的阶段训练视觉运动技能，为感知不够准的阶段训练视觉定位器；技能向强化学习专家学习，且对每个任务复用同一份方法说明。项目页：https://galaxygeneralrobotics.github.io/Harness-2/。",
+      "analysis_zh": "结果：在八个精细 RoboDojo 任务上，平均成功率提到 69.0%，此前各任务最佳成绩的平均是 38.5%。真机双臂插入任务上，无需真机演示，表现超过每任务用 100 条真实演示训练的 VLA。思路是用外层编码智能体（文中为 Claude）在仿真里分解任务并训练技能与定位器，再交给部署用的视觉语言模型（文中为 Astra）。局限：依赖仿真里能先训出专家和定位器，接触动力学和视觉的 sim2real 仍可能是瓶颈；真机只报告了插入类任务，且摘要未写具体臂型和开源仓库，需看项目页。自动化“挽具”工程本身也需要可观的算力和仿真资源。",
+      "relevance_zh": "对 han 做端子精细抓取、插孔和对准有启发：不要只微调一个端到端 VLA，而是为毫米级阶段单独训技能和局部定位。真机不是 GO2+PiPER，不能直接部署。若仿真里能把 PiPER 和接触任务搭起来，可以借鉴“按阶段自动训技能”的流程；否则先手工拆阶段、用 D405 近距离定位，成本更可控。",
+      "score": 7.5,
+      "priority": "中",
+      "tags": [
+        "精细操作",
+        "视觉语言模型",
+        "模仿学习",
+        "真机",
+        "仿真到真机"
+      ]
+    },
+    {
+      "title": "MIKASA-Robo-MMM: Evaluating Memory in Mobile Manipulation",
+      "authors": [
+        "Georgii Volovikov",
+        "Dair Nurtayev",
+        "Egor Cherepanov",
+        "Aleksandr I. Panov",
+        "Alexey K. Kovalev"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2611.41642",
+      "categories": [
+        "cs.RO",
+        "cs.AI",
+        "cs.LG"
+      ],
+      "summary_zh": "问题：家用机器人常要记住在一个地方看到的信息，到另一个地方再行动；许多 VLA 只用当前观测，带记忆的 VLA 又多在桌面操作上评估。做法：提出 MIKASA-Robo-MMM 基准，在仿真厨房里测机器人能否用更早的观测指导之后的动作，例如先关上四个抽屉中的一个，到柜台另一头把苹果放到盘子上后，再回来打开同一个抽屉。用任务专用运动规划器生成 6,000 条演示，微调五种带不同记忆机制的 VLA，并以无记忆 VLA 作对照。代码、数据和视频：https://mikasa-robo-mmm.github.io/。",
+      "analysis_zh": "结果：最强的带记忆策略 HAMLET 平均成功率 10.7%，无记忆对照 1.8%。HAMLET 在三项任务上超过对照，但另外三项上所有策略都是 100 次全失败，说明现有记忆机制还远不够，尤其是要记住物体顺序，或在视觉线索消失后还要重复若干次动作。基准不提供移动底盘的全局位姿，只给头部、腕部相机和本体感觉，设定更接近真实部署。局限：纯仿真厨房，成功率整体很低，还不能当可部署方法；是评测集而不是新的记忆算法。",
+      "relevance_zh": "han 若做 GO2 从房间外进来再抓取，记忆是刚需，11-30 的 GazeSplat 和 Mem-TTT 也可以对看。这个基准能用来检验“走开再回来是否还记得目标”，但环境不是四足加臂，不能直接跑 GO2 策略。建议先看失败的三项任务定义，再决定自己的记忆模块要优先支持顺序还是计数。代码和数据已公开，适合做对照评测，而不是马上上真机。",
+      "score": 7.2,
+      "priority": "中",
+      "tags": [
+        "移动操作",
+        "VLA",
+        "记忆",
+        "基准",
+        "仿真"
+      ]
+    }
+  ]
+}

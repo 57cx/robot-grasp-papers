@@ -1,0 +1,240 @@
+{
+  "date": "2026-12-03",
+  "source_query": "基于 data/arxiv_raw/2026-12-03.json（arXiv API 自动抓取，回溯 7 天，窗口 2026-11-26 01:59 至 2026-12-03 01:59 北京时间，fetched_at 为 2026-12-03T01:59:47+08:00）。该文件共 46 篇未解读候选，且已排除更早 raw 文件中出现过的条目；从中选出与腿臂操作、精细抓取、接触/触觉、VLA 微调与 sim2real 数据最相关的 8 篇。每篇标题、作者、链接已对照 arxiv.org 摘要页核对一致（查询时间约 2026-12-03T09:50+08:00），硬件与实验细节取自论文 arXiv HTML 正文。main 上没有 2026-12-02 的 raw 文件，12-02 不单独出解读。",
+  "overview_zh": "这一批候选里 VLA 相关占了大半，但对 han 最有用的是两条线。第一条是腿臂全身控制往“可当底层接口”的方向走：ETH 的 ALMA-D 工作把粗糙地形行走和末端速度（twist）精确跟踪统一进一个感知全身策略，真机末端平均误差 1.58 cm / 0.91°，思路就是让上层规划器或大模型只管发末端指令。第二条是“精细操作靠状态和触觉”：ProLA 发现现有 VLA 适配器几乎不用本体感知（输出贡献不到 5%），TickTac 用低维气压触觉把黑莓采摘成功率从 30% 提到 80%。另外几篇围绕数据和纠错：CAST 挑选“回放到目标域也能成功”的仿真轨迹做 sim2real 模仿学习，ARISE 用 AR 在执行前预览并编辑动作块，RRL-AC 在冻结的 VLA 上做残差强化学习。人形全身操作（DQ-Flow、PAMM 真机 G1）仍是热点，但对四足加臂只适合借鉴接口设计。",
+  "items": [
+    {
+      "title": "Perceptive whole-body loco-manipulation in the wild",
+      "authors": [
+        "Aravind Elanjimattathil Vijayan",
+        "Emilio Palma",
+        "Andrei Cramariuc",
+        "Christian Gehring",
+        "Marco Hutter"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.00607",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：现有腿式机械臂要么只能在平地、要么只能原地操作，要么末端精度差，没法在台阶、湿滑等野外地形上边走边做精确操作。做法：训练一个感知型全身策略，把最好的粗糙地形行走能力和任务空间末端 twist（线速度+角速度）跟踪合在一起。提精度的三个关键：操作参考表达在随地形自适应的控制坐标系里；训练时用螺旋线性插值（ScLERP）生成恒定 twist 轨迹；在末端 twist 指令里补偿机身运动。真机平台是 ALMA-D（12 自由度 ANYmal D + 6 自由度 DynaArm，共 18 自由度），仿真里还在 Unitree G1 人形上验证。",
+      "analysis_zh": "结果：爬户外楼梯时写草书平均误差 4.9 cm；在粗糙地面抛物，末端速度最高 7.7 m/s；在湿楼梯上按时到达目标中位误差 3.4 cm；遥操作下拧开高扭矩工业阀门、推动 30 kg 包裹。真机末端平均精度 1.58 cm、0.91°（动捕测量）；仿真里 ALMA-D 为 0.38 cm / 0.26°。新意在于把“接口”从目标位姿换成 twist 速度指令，能表达连续运动和抛物这类有末速度要求的任务，同时把地形通过和动态协调封装在底层。局限：硬件是 ANYmal D 串联弹性驱动 + DynaArm，力矩和质量远超 GO2+PiPER；论文写明数据在正文和补充材料里，未见代码仓库链接，复现需自己按方法重训。",
+      "relevance_zh": "和 han 的腿臂全身控制课题最贴近的方法论文。“地形自适应控制坐标系 + 末端 twist 接口 + 机身运动补偿”三件套可以直接迁到 GO2 EDU+PiPER 的 RL 全身控制器设计上（Isaac Gym/Lab 里训），给上层 VLA 或视觉伺服留一个统一的末端速度接口。注意 GO2 负载小、PiPER 臂重占比高，推 30 kg、7.7 m/s 抛物这类指标不可比；先复现平地+小台阶上的末端跟踪误差就是很好的开题实验。没有开源代码，复现难度中高。",
+      "score": 9.3,
+      "priority": "高",
+      "tags": [
+        "腿臂一体",
+        "全身控制",
+        "RL",
+        "末端跟踪",
+        "感知行走",
+        "ANYmal",
+        "sim2real",
+        "真机"
+      ]
+    },
+    {
+      "title": "ProLA: Proprioception-Aware Low-Rank Adaptation for Vision-Language-Action Models",
+      "authors": [
+        "Josep Marques",
+        "Aecheon Jung",
+        "Woohyeok Bang",
+        "Soyun Choi",
+        "Seunggyu Kim",
+        "Taekyung Kim",
+        "Sunwoo Lee",
+        "Sungeun Hong"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.01526",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：VLA 做下游适配时，视觉和语言维度大、尺度大，本体感知（关节状态）被淹没；作者分析发现现有适配器里本体感知对输出贡献不到 5%，但推小物体、抓小块这类精细动作恰恰依赖机器人精确状态。做法：ProLA 给每个模态单独的低秩子空间，平衡压缩后各模态特征的尺度，再用一个轻量门控在每个 flow 时间步重新分配模态权重。",
+      "analysis_zh": "结果：LIBERO 三个套件上，在参数量相当时平均成功率比 LoRA 高 5.6 个百分点，在依赖状态的任务上最高高 18.8 个百分点；给 ProLA 加本体感知能涨 5.0 个百分点，而现有适配器加了最多只变 0.6 个百分点。真机用 SO-101 臂做四个“从有干扰物的盘子里抓红色小块放到指定位置”的任务（每任务 25 次），平均成功率从 LoRA 的 27% 提到 40%。新意在于把“模态尺度不平衡”定位成 VLA 微调的结构问题。局限：真机绝对成功率仍偏低，任务都是小范围抓放；有项目页 https://aim-skku.github.io/ProLA/ ，代码是否已发布需自行确认。",
+      "relevance_zh": "han 若用 PiPER 采数后微调 π0 类 VLA 做末端精细抓取，这是个低成本可试的改进：只改适配器，不动主干。在腿臂场景里本体感知还包括机身姿态，更容易被视觉淹没，值得作为消融实验点。SO-101 和 PiPER 同属低成本臂，结论迁移性较好；复现难度低到中。",
+      "score": 8.4,
+      "priority": "高",
+      "tags": [
+        "VLA",
+        "LoRA",
+        "本体感知",
+        "精细抓取",
+        "模仿学习",
+        "低成本机械臂",
+        "真机"
+      ]
+    },
+    {
+      "title": "TickTac: Long-Context Tactile Diffusion Policy",
+      "authors": [
+        "Rahul Krishna",
+        "Cosima du Pasquier"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.00926",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：大多数模仿学习策略只用视觉和本体感知，加触觉也不一定有用——到底触觉能带来哪些能力、通过什么机制？做法：TickTac 在标准 Diffusion Policy 上逐个加入低维气动压力触觉特征，每个特征配一个专门依赖它的任务来测：一是闭环控制夹持压力（PI 控制器跟踪预测的压力参考），二是用长上下文压力编码器（时域+频域特征）让策略记住“捏起来是软是硬”。硬件是 Franka FR3 + 开源平行夹爪（达妙 J4310 电机驱动），夹爪手指装 Haptica Aura 气动触觉传感器，顶置 Azure Kinect 提供 RGB-D。",
+      "analysis_zh": "结果：黑莓采摘成功率从 30% 提到 80%，夹持压力更低更稳定；不看视觉仅靠按压分类物体，准确率 83.3%（无压力时 36.7%）。把压力直接拼到观测里不如专用编码器，说明“怎么接入”和“有没有”一样重要。每个条件 20–30 次试验，论文也报告了触觉不起作用的情况。局限：任务数量少、试验次数有限；气动触觉传感器是商业产品，换传感器要重调。",
+      "relevance_zh": "直接对应 han 的“末端精细抓取 + 接触/力控”方向。PiPER 夹爪本身可读夹爪电流/力反馈，可以借这篇的思路先用低维夹持力信号做闭环力控，再考虑加便宜触觉；“压力参考由策略预测、底层 PI 跟踪”的结构很容易在 PiPER 上实现。易碎物体（水果、纸杯）抓取是很好的小实验。复现难度中等，主要卡在触觉硬件。",
+      "score": 8.2,
+      "priority": "高",
+      "tags": [
+        "触觉",
+        "Diffusion Policy",
+        "力控",
+        "精细抓取",
+        "易碎物体",
+        "模仿学习",
+        "真机"
+      ]
+    },
+    {
+      "title": "ARISE: Augmented-Reality Intervention with Action Preview and Spatial Editing for Robot Policy Adaptation",
+      "authors": [
+        "Yuan Fang",
+        "Han Xue",
+        "Cewu Lu",
+        "Chuan Wen"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.00146",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：模仿学习策略部署时会因分布偏移而失败；传统人工接管往往等错误发生后才介入，而且要整段替换策略动作。做法：ARISE 在每次推理后，用 AR 把当前动作块渲染成空间配准的末端轨迹，操作员在执行前就能局部编辑未来航点，保留有用部分。这些编辑既可直接用于策略微调，也能形成“原始—修正”动作对，训练一个挂在冻结基础策略上的紧凑残差预测器。硬件是 Flexiv Rizon 4s 臂 + 夹爪、腕部鱼眼相机、Meta Quest 3 头显。",
+      "analysis_zh": "结果：三个真机任务（含长时程和精密操作）上，平均成功率从基础策略的 10.6% 提到微调后 91.9%、残差适配后 85.3%，只用两轮策略更新。新意在于“先看见再改”，纠错数据和策略原输出天然对齐，适合残差学习。局限：需要 AR 头显和精确的相机—机器人空间配准；只评估了单臂固定基座。未见代码链接。",
+      "relevance_zh": "han 做示教与数据采集时可以借鉴：在 PiPER 上跑 ACT/Diffusion Policy 后，用可视化动作块预览 + 局部修正来补数据，比重新整段遥操作省力。AR 头显不是必需，先在 RViz 里把预测轨迹叠到 D405/D435i 画面上也能做简化版。迁到 GO2 移动场景还要处理机身运动带来的配准问题。复现难度中等。",
+      "score": 7.8,
+      "priority": "中",
+      "tags": [
+        "人在回路",
+        "AR",
+        "动作块",
+        "残差学习",
+        "模仿学习",
+        "数据采集",
+        "真机"
+      ]
+    },
+    {
+      "title": "Validity Matters: Few-Shot Adaptive Curation of Simulation Trajectories for Sim-to-Real Robot Imitation Learning",
+      "authors": [
+        "Shanshan Wang",
+        "Anlan Yu",
+        "Zaishu Chen",
+        "Wenjun Lyu",
+        "Haotian Wang",
+        "Sijing Duan",
+        "Yi Ding",
+        "Yunhuai Liu",
+        "Desheng Zhang"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.01738",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：仿真里成功的示教轨迹，回放到目标环境（另一仿真或真机）可能因动力学和控制差异而失败，直接拿来训练会拖累 sim2real；而逐条用真机回放检验又太贵。做法：CAST 定义“回放有效性”（演示动作在目标域回放能完成任务的概率），在多个辅助执行环境上元训练轨迹评估器，再用少量目标域回放标签适配预测头，给整个仿真数据池打分；然后用带约束的最优传输选出固定大小子集，兼顾有效性和行为覆盖。实验用 Franka Research 3 + 平行夹爪 + 两台 RealSense（顶视、腕部），仿真在 MuJoCo。",
+      "analysis_zh": "结果：在叠方块、开抽屉、笔放杯等四个操作任务上，sim2sim 和 sim2real 迁移的策略成功率都有提升（具体数值见论文表格）。新意在于把数据筛选的标准从“仿真里成功”改为“目标域可执行”，且只需 few-shot 真机回放。局限：需要能在真机上逐条回放动作，依赖回放可重复；只在固定基座单臂上验证。未见代码链接。",
+      "relevance_zh": "han 若在 Isaac/MuJoCo 里批量生成 PiPER 抓取示教再上真机，这套“少量真机回放打标签 → 全池打分 → 选子集”的流程能省很多真机时间。相机配置（顶视 + 腕部 RealSense）和 han 的 D435i + D405 一致。复现难度中等，关键是搭两个动力学有差异的仿真做验证。",
+      "score": 7.4,
+      "priority": "中",
+      "tags": [
+        "sim2real",
+        "数据筛选",
+        "模仿学习",
+        "仿真数据",
+        "RealSense",
+        "MuJoCo",
+        "真机"
+      ]
+    },
+    {
+      "title": "Regularized Online Residual RL for High-Dimensional Action Chunks",
+      "authors": [
+        "Minsung Yoon",
+        "Yonghoon Dong",
+        "Seonil Son",
+        "Seongmin Lee",
+        "Jeongwon Pyo",
+        "Sung-Eui Yoon"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.01035",
+      "categories": [
+        "cs.RO",
+        "cs.LG"
+      ],
+      "summary_zh": "问题：用强化学习在预训练 VLA 之上做残差改进时，高维动作块空间覆盖稀疏，容易利用被高估的 Q 值；VLA 计算和数据收集又慢。做法：RRL-AC 结合正则化残差学习和异步基础设施：样本内自举和保守 critic 正则抑制价值高估，先验支持的集成悲观和自适应锚定约束策略更新；异步执行让经验吞吐提升 3.1 倍，卸载 VLA 计算并缓存紧凑输出让更新吞吐提升 87 倍。",
+      "analysis_zh": "结果：三小时同等预算下，在 DexJoCo 六个任务（264 维和 528 维动作块）上都超过基础策略（GR00T N1.6），而基线提升有限或明显退化；真机双臂灵巧手组装水壶（580 维动作块，头戴 ZED Mini）成功率从 33.3% 提到 80.0%。局限：需要在线交互和奖励，真机 RL 安全和复位成本高；实验在灵巧手双臂上，维度远高于平行夹爪。",
+      "relevance_zh": "对 han 是“VLA 之后怎么继续提升”的参考：PiPER 平行夹爪动作块维度小得多，残差 RL 会更容易收敛。异步执行 + 缓存 VLA 输出的工程技巧可直接借鉴。真机在线 RL 需要可靠复位和成功判定，建议先在仿真里验证。复现难度中高。",
+      "score": 6.9,
+      "priority": "中",
+      "tags": [
+        "残差RL",
+        "VLA",
+        "动作块",
+        "在线强化学习",
+        "GR00T",
+        "真机"
+      ]
+    },
+    {
+      "title": "DQ-Flow: Depth-Supervised Query Flow Matching for Humanoid Whole-Body Loco-Manipulation",
+      "authors": [
+        "Xinyi Liao",
+        "Yibo Wang",
+        "Hongyi Chen",
+        "Kairan Yao",
+        "Jincheng Fu",
+        "Xiaoyu Ren",
+        "Xueyun Wang"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.01427",
+      "categories": [
+        "cs.RO",
+        "cs.AI"
+      ],
+      "summary_zh": "问题：人形全身移动操作中，身体运动不断改变视角和构型，视觉策略难以稳定执行。做法：混合全身执行接口——RL 跟踪根部和膝/踝参考，腰—臂和夹爪直接下指令，并在异步重规划时同步各控制通路；上层 DQ-Flow 从 RGB 和本体感知预测这些参考：训练时可学习的深度查询和动作查询在共享时空表征上交互，用辅助深度监督让特征学到几何信息，再通过残差适配器调节 flow matching U-Net。部署时只要头部单路 RGB 和本体感知。",
+      "analysis_zh": "结果：27 自由度人形（头戴 ZED Mini）四个真机任务，每任务 100 条示教，严格成功 61/80（76.25%），同设置下 FM U-Net 基线 36/80（45%）；2×2 消融显示深度监督和查询条件互补。局限：任务专用策略，上层策略在外部 RTX 4090 上运行；只在人形上验证。项目页 https://dq-flow.github.io/ 。",
+      "relevance_zh": "“训练时用深度监督、部署只用 RGB”的思路对 han 有用：D435i/D405 采数时能拿到对齐深度，部署时可以减轻机载算力负担。“RL 管下肢、上肢直接指令”的混合接口也可对应 GO2 走 RL、PiPER 走关节/末端指令的分工。复现难度中等偏高。",
+      "score": 6.6,
+      "priority": "中",
+      "tags": [
+        "人形",
+        "全身移动操作",
+        "flow matching",
+        "深度监督",
+        "视觉策略",
+        "真机"
+      ]
+    },
+    {
+      "title": "How Should Robots Act? Evaluating Preference-Aligned Mobile Manipulation",
+      "authors": [
+        "Xinshuai Song",
+        "Erqi Fang",
+        "Qianran Sun",
+        "Han Huang",
+        "Jianheng Ye",
+        "Tao Pu",
+        "Yang Liu",
+        "Liang Lin"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.02116",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：移动操作基准大多只看最终是否成功，不看过程是否符合用户偏好（选哪个物体、先做什么、效率、安全）。做法：提出偏好对齐移动操作 PAMM，把功能、类别、贪心、安全四类过程级偏好形式化，配上中间状态定义；搭建从任务生成、轨迹采集到行为评估的流水线，通过智能体采集和人工遥操作得到 2600 多条复杂轨迹，并联合评估偏好遵从度、最终任务正确率和动作效率。",
+      "analysis_zh": "结果：系统评估了代表性具身模型和智能体，并比较语义偏好驱动的智能体与端到端策略的差异；真机部分在 Unitree G1D 上用 400 条 VR 遥操作示教微调 π0.5。新意在于评估维度从“终态”扩展到“过程”。局限：主要是基准和评估工作，没有提出新的控制方法；场景偏家居，导航和操作跨多个工作区。",
+      "relevance_zh": "对 han 的直接用处有限，主要是评估思路：做 GO2+PiPER 移动抓取实验时，除了成功率，还可以报告路径效率、碰撞和顺序合理性等过程指标，让论文实验更完整。复现难度：基准使用中等，真机部分不必复现。",
+      "score": 5.6,
+      "priority": "低",
+      "tags": [
+        "移动操作",
+        "基准",
+        "人类偏好",
+        "评估指标",
+        "π0.5",
+        "遥操作"
+      ]
+    }
+  ]
+}

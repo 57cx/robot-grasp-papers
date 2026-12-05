@@ -1,0 +1,268 @@
+{
+  "date": "2026-12-04",
+  "source_query": "基于 data/arxiv_raw/2026-12-04.json（arXiv API 自动抓取，fetched_at 2026-12-04T19:26:10+08:00，窗口 2026-11-27T19:26:10+08:00 至 2026-12-04T19:26:10+08:00，共 95 篇候选）。2026-12-05 是周六，main 上还没有当天 raw 文件，因此补出 12-04 这一批。已排除 12-01、12-03 解读中出现过的论文；从中选出与四足+机械臂全身控制、手眼标定、接触/触觉精细操作、移动操作和抓取最相关的 9 篇。每篇标题、作者已通过 arXiv API（export.arxiv.org，查询时间约 2026-12-05T10:00+08:00）对照核对一致；硬件和实验细节只取自摘要和 arXiv HTML 正文。",
+  "overview_zh": "这一批 95 篇候选里 VLA 依旧占大头，但对 han 来说最值得看的是一篇几乎就是同款平台的腿臂全身控制：QLIMB（RA-L 录用）在 Unitree Go2 前端装 ARX X5 臂（整机 19 kg），用 IsaacLab 训一个 18 自由度端到端策略，靠“潜在置信混合”把行走和操作两种模式的状态估计解耦，真机能带臂上 25 cm 台阶、43 cm 路沿，且操作时自己保持平衡。第二条线是“给 VLA 补触觉/力，但不重训 VLA”：TACMI 把示教里的力-触觉片段存进非参数记忆，在测试时给 VLA 候选动作重排序，插孔成功率从 65.6% 提到 84.4%，没见过的孔形从 18.8% 提到 75.0%。第三条是工程上很实用的标定与交接：MEMS-HEC 用日常运动做免标定板的多相机手眼标定；“VLA 从哪接手”这篇学一个打分器，先让传统控制器把臂送到 VLA 最擅长抓取的位姿再交接，正好对应“底盘/全身控制靠近 + 末端策略抓取”的分层思路。另外 ANCHOR 把 VLM 规划和导航/分割/抓取模块串起来，用带可见性约束的全身 IK 统一底盘站位和 6 自由度操作；还有一篇 RA-L 的杂乱场景抓后取出（开源）、一个开源的整臂遥操作框架 WARM-T，以及 PEACH 用高速视觉抓传送带上的快速物体（目前只有仿真）。",
+  "items": [
+    {
+      "title": "QLIMB: End-to-End Whole-Body Control for Quadruped Loco-Manipulation and Balance on Complex Terrains",
+      "authors": [
+        "Quancheng Qian",
+        "Peng Zhai",
+        "Zonghao Zhang",
+        "Long Yang",
+        "Yujie Xiong",
+        "Yuqi Li",
+        "Yueqi Zhang",
+        "Kangmai Hu",
+        "Mingyu Liu",
+        "Lihua Zhang"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.04860",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：小型四足+机械臂关节力矩有限，在复杂地形上做全身控制时，行走带来的机身扰动会污染状态观测、干扰精细操作学习；只在平地训练又学不出鲁棒行走。做法：QLIMB 是一个端到端全身控制框架，在 IsaacLab 中交替训练行走模式和操作模式，提出“潜在置信混合（latent belief mixing）”，用基于掩码的双估计器分别给出两种模式的状态表征并自适应融合，从而在一个策略里同时兼顾敏捷行走和稳定操作；还结合了 HIM 对比预测损失、足端接触奖励和优势混合（advantage mixing）。真机平台是 Unitree Go2 前端安装 ARX X5 机械臂，整机 19 kg，策略在机载 Orin NX 上以 50 Hz 运行，输出 18 自由度目标位置经 PD 执行，夹爪由遥控器直接控制。",
+      "analysis_zh": "结果：真机带臂可通过 25 cm 陡台阶和 43 cm 路沿；论文展示了操作时的姿态自适应、前后腿载荷转移等涌现的腿臂协调。仿真消融（课程等级，满分约 10）里 QLIMB 上/下楼梯、上/下坡分别为 9.84/9.48/9.79/9.57，去掉双估计器、HIM 或足端接触奖励都会明显下降；并与开源的 RoboDuet、DWC 在复杂地形上比较了平衡保持和 6D 末端跟踪（这些基线无法在粗糙地形上行走，只能初始化在地形上测试）。新意在于明确针对“小型、低力矩”的四足机械臂，把行走/操作两种模式的状态估计解耦而不是拆成两个策略。局限：已被 RA-L 录用，有项目页 https://qlimb-loco.github.io/Qlimb/，摘要和正文未写明代码是否开源；夹爪不在策略内；手臂是 ARX X5 而不是 PiPER。",
+      "relevance_zh": "对 han 的课题几乎是同平台参考：Go2 + 6 自由度轻量臂 + 机载 Orin NX + IsaacLab 训练，和 GO2 EDU + PiPER 的配置非常接近，可直接作为开题里“腿臂全身控制”的主要对比方法。复现路线：在 IsaacLab 里把 ARX X5 换成 PiPER 的 URDF，沿用双估计器 + 模式掩码结构，与 RoboDuet（开源）一起作为基线。需要注意 PiPER 质量和安装位置不同，质心变化要重新做域随机化；如果没有开源代码，需要按论文自己实现，难度中高。",
+      "score": 9.5,
+      "priority": "高",
+      "tags": [
+        "腿臂一体",
+        "全身控制",
+        "RL",
+        "Go2",
+        "IsaacLab",
+        "复杂地形",
+        "sim2real",
+        "真机",
+        "RA-L"
+      ]
+    },
+    {
+      "title": "Act with Sight, Verify by Touch: Adapting VLAs to Object Insertion via Tactile Memory Retrieval",
+      "authors": [
+        "Takuma Tsukakoshi",
+        "Yang-Sen Lin",
+        "Toshihiko Fukushima",
+        "Masashi Hamaya",
+        "Mai Nishimura"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.05625",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：插孔这类接触密集任务需要力和触觉，但 VLA 预训练数据里没有这些模态；只用几十条示教微调 VLA，远不足以改变预训练动作分布。做法：TACMI 是一个测试时验证器，把过去示教里的触觉片段（force-tactile embedding）存进非参数记忆；执行时策略照常生成多个候选动作，TACMI 根据当前接触状态与记忆中片段的最近邻距离给候选重排序。策略本身从不读取触觉。硬件为 UR5e（带腕部力/力矩传感器）+ Robotiq Hand-e 夹爪，一个指尖装 PapillArray 触觉传感器，两台 RealSense D415（腕部 + 固定视角）以 10 fps 提供视觉。",
+      "analysis_zh": "结果：真机 peg-in-hole，示教过的孔形成功率从 65.6% 提到 84.4%，记忆中没有的孔形从 18.8% 提到 75.0%。新意在于不改 VLA 权重，把触觉放在“策略外部的验证器”里，绕开了小样本触觉数据难以撼动大模型先验的问题。局限：只评估了一类接触任务（插孔）、一种 VLA 家族和一种触觉传感器（作者自己说明扩展到 GelSight 等视觉触觉是开放问题）；重排序依赖策略能采样出足够好的候选；摘要和正文未见代码链接。",
+      "relevance_zh": "很适合 han 的“末端精细抓取/接触”方向：PiPER 没有内置触觉，但可以先用腕部力估计或廉价触觉片做同样的“记忆 + 重排序”验证器，挂在 ACT/Diffusion Policy/π0 这类会采样多个动作块的策略后面，不需要重训大模型。相机方面论文用的 D415 腕部+固定双视角，与 D405 腕部 + D435i 全局的组合很接近。实现简单（最近邻检索），复现难度中等，主要成本在搭建触觉/力感知硬件。",
+      "score": 8.6,
+      "priority": "高",
+      "tags": [
+        "VLA",
+        "触觉",
+        "力控",
+        "插孔",
+        "测试时验证",
+        "精细操作",
+        "真机",
+        "RealSense"
+      ]
+    },
+    {
+      "title": "Skip the Calibration Dance: Targetless Multi-Eye Hand-Eye Calibration from Routine Robot Motion",
+      "authors": [
+        "Baoshan Song",
+        "Yuxuan Zhou",
+        "Kiran Singh",
+        "Li-Ta Hsu",
+        "Matthew Giamou"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.06050",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：手眼标定通常要拿标定板做专门的“标定舞”；前馈三维重建模型已经能从普通机器人图像恢复相机位姿，但这些重建各段尺度未知，且日常运动片段短，单段往往不足以完成标定。做法：MEMS-HEC（多目多尺度手眼标定）把多台相机、多段未知尺度的数据放进一个相对位姿图里联合求解：旋转用半定松弛（SDP）求解，平移和尺度用精确凸规划求解，并在每一步检查最优性；再用秩和零空间检验说明哪些参数能被现有数据确定，剩下的歧义只可能是刚性平移或绕运动不动点的缩放。",
+      "analysis_zh": "结果：相对每个数据集上更好的单尺度基线，平均旋转误差降低 73%–78%；平均平移误差在 Gazebo 降 98%、EuRoC 降 72%、AUTOLab 01 降 9%。在 AUTOLab 01 上旋转 SDP 在数值精度内证明了全局最优，而局部求解器 100 次随机初始化中有 3 次收敛到次优解。新意是“免标定板 + 多相机多尺度联合 + 可证最优 + 可辨识性分析”。局限：评估主要是仿真和公开数据集，真实机械臂上的精度增益（AUTOLab 01 平移只降 9%）较有限；依赖前馈重建模型给的相机位姿质量；摘要未提代码。",
+      "relevance_zh": "直接对应 han 的手眼标定需求：GO2 上可能同时有 D435i（机身/头部）和 PiPER 腕部 D405，属于“多目”场景；这套方法可以从日常遥操作或采数据时的运动里顺便做标定和漂移检查，省掉反复拿标定板。实用建议：先用常规 easy_handeye/标定板结果作为真值，再用这篇方法从采数据视频里重估外参做对比，可作为一个小而完整的实验点。需要自己实现 SDP + 凸规划（cvxpy 即可），复现难度中等。",
+      "score": 8,
+      "priority": "高",
+      "tags": [
+        "手眼标定",
+        "多相机",
+        "免标定板",
+        "凸优化",
+        "SDP",
+        "外参"
+      ]
+    },
+    {
+      "title": "Where Should VLA Policies Take Over? Learning Capability Regions for Handoff State Selection",
+      "authors": [
+        "Xu Han",
+        "Ziyi Liu",
+        "Xin Liu",
+        "Tao Li",
+        "Qichen Tan",
+        "Zhijun Li"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.03777",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：运动控制器能把机械臂送到物体附近多个位姿，但冻结的 VLA 从某些位姿开始抓很可靠、从另一些就失败。做法：通过受控 rollout 发现抓取成功率随位置变化并形成“能力区域”，好的位置会延伸到相邻位姿且在多个随机种子下保持；于是训练一个能力打分器，用交叉注意力头融合冻结的视觉/语言特征、机器人状态和候选位姿指令，用分类损失和成对排序损失学习。执行前对候选位姿排序，运动控制器先到最高分位姿，确认到位后再交给冻结的 VLA。",
+      "analysis_zh": "结果：在 10 个固定的 LIBERO-Object 交换场景中，能力引导交接的全任务成功率在 π0.5、OpenVLA-OFT、GR00T N1.7 上分别为 86.2%、55.0%、37.0%，超过固定中心交接和纯 VLA 执行；打分器也能在新的场景初始化和未标注位置上选出有用的交接点。局限：只有 LIBERO 仿真，没有真机；以抓取成功为监督，与历史最佳固定点相比全任务提升不大；摘要未提代码。",
+      "relevance_zh": "和腿臂移动操作的分层架构高度契合：GO2 底盘/全身控制负责“走到哪、臂摆到哪”，再把末端交给 ACT/π0 类策略抓取；这篇给出了一个可学习的“交接位姿选择”方法，可以直接作为 han 的研究点——把候选位姿从机械臂扩展到“底盘站位 + 臂位姿”。复现门槛低（LIBERO 开源 + 开源 VLA），先在仿真里复现再迁到 PiPER 真机。",
+      "score": 7.8,
+      "priority": "中",
+      "tags": [
+        "VLA",
+        "交接位姿",
+        "移动操作",
+        "分层控制",
+        "抓取",
+        "LIBERO",
+        "仿真"
+      ]
+    },
+    {
+      "title": "ANCHOR: An Executive Runtime Harness for Zero-Shot Vision-Language Navigation and Mobile Manipulation",
+      "authors": [
+        "Aathman Tharmasanthiran",
+        "Robin M. A. Eshraghi",
+        "Jayanth Srinivasa",
+        "Akshay Jajoo",
+        "Upinder Kaur"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.02981",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：端到端 VLA 把高层语义推理和具体本体的运动控制缠在一起，场景布局或机器人形态一变就掉性能；模块化的工具调用智能体也仍让大模型在文本里追踪任务状态、判断视觉定位、直接下发不可逆动作。做法：ANCHOR 是一个“先验证再执行”的执行层框架：无状态、可替换的 VLM 规划器只能通过类型化的语义原语行动；几何适配器把 2D 图像点和地图点提升为 3D 度量目标，交给现成的建图、导航、分割和抓取模块；用带可见性约束的全身逆运动学同时求底盘站位和 6 自由度操作，解决“导航留出障碍余量”和“近距离感知”之间的矛盾；用程序化规则从执行结果更新任务清单和带不确定性的空间记忆，并在动作前后设置多级视觉检查。",
+      "analysis_zh": "结果：零样本、无示教，R2R-CE 导航成功率相对同骨干的工具调用智能体从 48.0% 提到 63.0%；在 5 个适配本体的 OmniGibson 家务任务上，平均部分完成 q-score 从 26.6%（2025 BEHAVIOR Challenge 冠军，示教训练）提到 67.3%。新意是把任务状态、验证、记忆从大模型里拿出来放到确定性的运行时。局限：结果来自仿真基准，摘要未报告真机实验和代码。",
+      "relevance_zh": "对 GO2+PiPER 做“语言指令→找物→靠近→抓取”的系统集成很有参考价值，尤其是“可见性约束的底盘站位 + 6DoF 臂 IK”这一点，正好解决四足走近后 D405/D435i 看不清目标的问题。可以借鉴其模块接口和验证门设计，用 ROS2 + Nav2 + GraspNet/AnyGrasp 等现成模块搭简化版；整体复现工作量大，建议只借鉴关键模块。",
+      "score": 7.5,
+      "priority": "中",
+      "tags": [
+        "移动操作",
+        "VLM",
+        "智能体",
+        "全身IK",
+        "导航",
+        "零样本",
+        "仿真"
+      ]
+    },
+    {
+      "title": "Post-Grasp Retrieval in Cluttered Scenes via Zero-Shot VLM-guided Spatial Reasoning and Active Perception",
+      "authors": [
+        "Seung Hoon Jeong",
+        "Eric Minjun Kim",
+        "Hansol Ryu",
+        "Jeongho Noh",
+        "Ayoung Kim"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.04919",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：在杂乱场景里抓住物体后，把它“取出来”时容易碰倒或拖动周围与之接触、支撑或约束它的物体；传统规划器在物体已经接触邻物时容易失败或过于保守，大多数学习策略也不考虑取出阶段的扰动。做法：提出扰动感知的抓后取出框架，选择一个 3D 抽出方向：基于体素的主动感知模块获取信息量高的视角；VLM 聚合把图像级的方向推理转成 3D 取出方向场；再结合基于 TSDF 的几何评分，在语义合理性和几何可行性之间取平衡。真机为 Franka Panda + RealSense L515。",
+      "analysis_zh": "结果：仿真（Isaac Sim）中，相对几何不完整时的 cuRobo 规划，平移/旋转扰动分别降低 48.9%/37.8%；相对 FetchBench 模仿学习基线降低 56.8%/51.3%；真机实验同样减少扰动并保持较高的抓后成功率，对几何不完整也比较鲁棒。已被 RA-L 2026 录用，代码开源：https://github.com/HFTshoon/post-grasp-retrieval.git 。局限：只解决“取出方向”这一步，依赖 VLM 推理速度和主动多视角采集，移动平台上视角受限。",
+      "relevance_zh": "抓取研究常忽略“抓到之后怎么拿出来”，这篇有开源代码，可以直接接到 PiPER + D405 的抓取流水线之后（TSDF 融合用腕部相机多视角即可），作为精细抓取实验里的一个评价环节。腕部 D405 近距离深度质量好，适合做 TSDF；复现难度中低。",
+      "score": 7.3,
+      "priority": "中",
+      "tags": [
+        "抓取",
+        "杂乱场景",
+        "主动感知",
+        "VLM",
+        "TSDF",
+        "开源",
+        "RA-L",
+        "真机"
+      ]
+    },
+    {
+      "title": "WARM-T: A Whole Arm Teleoperation Framework for Dexterous Manipulation and Robot Learning",
+      "authors": [
+        "Liyou Zhou",
+        "Omar Faris",
+        "Sebastian Pattinson",
+        "Fulvio Forni"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.03667",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：模仿学习的数据主要靠遥操作采集，现有方案大多把人手位姿映射到机械臂末端，对需要零空间控制的冗余机械臂整臂操作无能为力。做法：WARM-T 是整臂遥操作框架，用虚拟模型控制（virtual model control）弥合人臂与机械臂的形态差异，同一套算法可以驱动不同机械臂，直观控制整条臂的构型；方法本身带有柔顺性和低延迟。",
+      "analysis_zh": "结果：论文展示了必须依赖零空间控制才能完成的任务，并说明柔顺和低延迟提升了任务表现；采到的数据可用于训练自主操作策略。软件全部开源，项目页 https://cam-cambridge.github.io/warm-t-website （已投 RA-L）。局限：摘要未给出量化成功率；更适合 7 自由度冗余臂，对 6 自由度臂零空间收益有限。",
+      "relevance_zh": "PiPER 是 6 自由度、没有冗余，所以整臂零空间那部分用处不大；但“虚拟模型控制 + 柔顺低延迟遥操作”的实现以及开源代码，可以参考来改进 han 的 PiPER 遥操作/数据采集（例如在 GO2 上采集腿臂示教时减少冲击）。优先级一般，可在做数据采集系统时翻看代码。",
+      "score": 6.6,
+      "priority": "低",
+      "tags": [
+        "遥操作",
+        "数据采集",
+        "模仿学习",
+        "柔顺控制",
+        "开源"
+      ]
+    },
+    {
+      "title": "PEACH: Grasping Fast, Accelerating Objects with a VLA and High-Speed Vision",
+      "authors": [
+        "Taiga Ohbe",
+        "Taku Senoo",
+        "Atsushi Konno"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.05027",
+      "categories": [
+        "cs.RO",
+        "cs.CV",
+        "cs.LG"
+      ],
+      "summary_zh": "问题：VLA 在运动物体上一般只测到约 1 m/s，更快的物体多是击打或空中接住，比抓取容错大。作者假设瓶颈在感知：显式估计物体运动可以在有推理延迟时仍匹配物体（H1），且把高频观测直接送进动作生成能保持估计新鲜（H2）。做法：PEACH 给预训练 VLA 加一个轻量快速模块，读取数百 fps 的高速视觉并编码物体运动状态为运动特征，再配一个异步 flow-matching 动作专家，以约 100 Hz 更新动作块。",
+      "analysis_zh": "结果（初步仿真）：传送带抓取，速度 0.1–1.8 m/s、加速度最高 2.5 m/s²，PEACH 在所有条件和速度下都超过 8 个 VLA/WAM 基线；匀速时 86.9%，最强基线 15.0%；去掉运动特征降到 11.7%；有加速度时，250–500 fps 成功率 88–89%，50–100 fps 降到 72–74%。局限：作者标明是初步版本，只有仿真，真机验证尚在计划中；高速相机硬件门槛高。",
+      "relevance_zh": "D435i/D405 帧率远到不了数百 fps，直接复现不现实；但“给 VLA 加一个显式运动状态特征 + 异步高频动作专家”的结构，可以借鉴到四足行走中抓取（机身运动导致目标相对运动）的场景，用 IMU/里程计估计相对运动代替高速视觉。作为思路参考，优先级低。",
+      "score": 6.2,
+      "priority": "低",
+      "tags": [
+        "VLA",
+        "动态抓取",
+        "高速视觉",
+        "异步控制",
+        "flow matching",
+        "仿真"
+      ]
+    },
+    {
+      "title": "Thor2: Force-Aware Humanoid Whole-Body Control from Aligned Motion-Force Priors",
+      "authors": [
+        "Gangyang Li",
+        "Weitao Zhang",
+        "Hongwu Wang",
+        "Hongzhe Shi",
+        "Chenhao Yu",
+        "Zhongyuan Wang",
+        "Shaqi Luo"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.05666",
+      "categories": [
+        "cs.RO",
+        "cs.AI",
+        "cs.LG"
+      ],
+      "summary_zh": "问题：人形机器人做接触密集任务时，需要在外部负载下同时保持动作跟踪精度和全身平衡；纯运动学示教缺少同步力信息，仿真里启发式合成的力又抓不住真实的动作-力相位耦合，还会降低无负载跟踪质量。做法：Thor2 用便携采集系统（VR 动捕 + 双手 3 轴力传感）记录时空对齐的全身姿态和手部力，经动力学可行缩放后与大规模开源动作数据混合并施加随机手部扰动；四阶段渐进训练，引入有界的特征空间残差分支减少负载适应时的表征干扰，并用状态估计器从观测历史隐式推断力相关潜变量，部署时无需手部力传感器。",
+      "analysis_zh": "结果：在 Unitree G1 上保持无负载跟踪精度，仿真有负载跟踪成功率 85.3%，比最强基线高 7.2 个百分点；零样本 sim2real 完成多种用力任务；作为高层 VLA 下的底层控制器，在仿真动态推/拉车任务中闭环成功率最多提升 50 个百分点。局限：平台是人形 G1，不是四足；摘要未提代码。",
+      "relevance_zh": "平台不同，但“用历史观测隐式估计末端外力 + 有界残差分支做负载适应”可以迁到 GO2+PiPER 的全身控制器上，用来应对抓取后负载变化或推/拉物体，而无需腕部力传感器。作为腿臂力感知全身控制的方法参考。",
+      "score": 6,
+      "priority": "低",
+      "tags": [
+        "全身控制",
+        "力感知",
+        "人形",
+        "G1",
+        "负载适应",
+        "sim2real",
+        "VLA底层"
+      ]
+    }
+  ]
+}

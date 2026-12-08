@@ -1,0 +1,264 @@
+{
+  "date": "2026-12-07",
+  "source_query": "基于 data/arxiv_raw/2026-12-07.json（arXiv API 自动抓取，fetched_at 2026-12-07T11:59:32+08:00，窗口 2026-11-30T11:59:32+08:00 至 2026-12-07T11:59:32+08:00，共 22 篇候选）。2026-12-08 运行时 main 上还没有当天 raw 文件，12-05、12-06 两个 raw 为 0 篇，因此解读最新一个尚无 digest 的 12-07 批次。从 22 篇中选出与腿臂移动操作、全身控制、PiPER 真机、VLA 精细操作和示教数据最相关的 8 篇。每篇标题、作者已通过 arXiv API（export.arxiv.org，查询时间约 2026-12-08T09:50+08:00）对照核对一致；内容只取自 arXiv 摘要和 comments。",
+  "overview_zh": "这一批只有 22 篇候选，VLA 仍然是主角，但有几条和 han 的课题直接相关。第一，腿臂移动操作的“自动化训练”：AutoStageRL 用一段人类视频 + VLM 自动拆阶段、写奖励，在四足机械臂 B1Z1、人形 G1、轮式臂 CURI 上都能学会拾取、开抽屉、搬运放置（成功率 68.1%–98.6%），而 Eureka 风格基线和专家奖励都没完成任务。第二，“稳定底座 + 视觉残差”：CURRY 不重训全身策略，只学一个基于深度图的残差修正，G1 真机 50 Hz 完成拾放和接抛。第三，VLA 落地的工程补丁明显变多：CoRGI 在真实 PiPER 上做推理时避障，GRACE-VLA 在接触附近自动缩短动作块提高精度和速度，Sight-RLT 从冻结 VLA 里读出控制特征做在线 RL 精修，TRACE 用注意力图做失败检测。另外 STIER 用双目把第一视角人手轨迹恢复到度量尺度，可作为示教数据来源；Ψ0.1 则代表人形“世界模型 + VLA”长时序路线。",
+  "items": [
+    {
+      "title": "AutoStageRL: From Human Video to Long-Horizon Loco-Manipulation Across Embodiments",
+      "authors": [
+        "Andrew Ting Yan Li",
+        "Zhelin Yang",
+        "Quentin Rouxel",
+        "Fei Chen"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.06980",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：给腿臂机器人用 RL 训长时序移动操作，需要专家反复设计奖励、拆子任务，而且每换一台机器人都要重来。做法：AutoStageRL 只输入一段人类视频和机器人描述，用视觉语言模型（VLM）把长任务拆成多个阶段、从视频里读出任务意图并为每个阶段写奖励，然后在机器人已有的预训练全身控制器之上，用一个策略按顺序学完各阶段。作者发现 VLM 第一次写出的子任务奖励有 95% 给不出学习信号，所以加了两个机制：训练前的奖励检查（直接拒掉训不动的奖励），以及技能连续性约束（后面阶段仍然奖励前面学会的技能，防止遗忘）。",
+      "analysis_zh": "结果：在四足机械臂 B1Z1、人形 G1、轮式机械臂 CURI 三种本体上，用同一段人类视频分别训练，拾取抬起、开抽屉、搬运放置三类任务成功率 68.1%–98.6%；Eureka 风格的自动奖励基线和专家手写奖励在这些任务上都没能完成任务。新意：把“自动写奖励”从单技能推到多阶段长任务，并正面处理了 LLM 奖励大多不可训的问题。局限：摘要没有提到真机部署或代码开源，结果看起来以仿真为主；依赖一个已经训好的全身控制器作为底座。",
+      "relevance_zh": "B1Z1（Unitree B1 + Z1 臂）就是四足+机械臂构型，和 GO2 EDU + PiPER 是同一类。对 han 的意义：如果已经有一个 GO2+PiPER 的全身控制底座（比如 RoboDuet 风格），可以借这个思路让 VLM 自动生成“走过去-抓-放”分阶段奖励，省掉手调奖励的大量时间。复现性：需要 Isaac 类仿真和 VLM API，摘要未说明是否开源，先看论文附录里的奖励检查规则和 prompt 能否照搬。",
+      "score": 9,
+      "priority": "高",
+      "tags": [
+        "腿臂一体",
+        "移动操作",
+        "RL",
+        "奖励自动生成",
+        "VLM",
+        "人类视频",
+        "B1Z1",
+        "跨本体"
+      ]
+    },
+    {
+      "title": "CoRGI: Collision-Aware VLA Replanning via Adaptive Guidance and Tail-to-Latent Initialization",
+      "authors": [
+        "Jumin Lee",
+        "Taeyeon Kim",
+        "Sebin Lee",
+        "Taegeun Yang",
+        "Youngju Na",
+        "Sung-eui Yoon"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.06850",
+      "categories": [
+        "cs.RO",
+        "cs.CV"
+      ],
+      "summary_zh": "问题：基于 flow matching 的 VLA 按动作块（chunk）执行，推理时场景里新出现的障碍物会导致碰撞；推理时强行修正动作又容易把任务动作改坏，而且下一次重规划能否接上也很关键。做法：CoRGI 包含两部分。自适应碰撞引导（ACG）在生成动作时根据预测的机器人-障碍物表面距离调节修正强度，只在必要时改动作；尾部到潜变量初始化（TLI）用上一块动作未执行完的“尾巴”和 VLA 视觉语言模块的当前特征，预测下一块动作生成的初始潜变量，冻结的 VLA 从这个初始化出发生成动作，让任务动作衔接得更顺。",
+      "analysis_zh": "结果：在 SafeLIBERO 和 LIBERO-Safety 上取得所比较方法中最高的平均安全成功率（Safe Success Rate），并在真实 PiPER 机械臂上验证了可行性。新意：把“碰撞修正”和“下一块怎么接”放在一起设计，而不是只在单块动作上做后处理；VLA 本身保持冻结，不用重训。局限：真机部分摘要只说“验证可行性”，没给成功率数字；距离预测依赖障碍物感知质量；只适用于 flow-based VLA（如 π0 系列）。项目页 https://sglab.kaist.ac.kr/CoRGI。",
+      "relevance_zh": "这是今天唯一明确在 PiPER 真机上做实验的论文，和 han 的臂完全一致。如果 han 在 PiPER 上跑 π0/SmolVLA 一类 flow VLA，CoRGI 的推理时碰撞引导可以直接套上去，配合 D435i/D405 的深度点云算障碍距离。复现性：VLA 冻结、只加推理时模块，工作量可控；先看项目页是否放代码和 PiPER 配置。",
+      "score": 8.8,
+      "priority": "高",
+      "tags": [
+        "VLA",
+        "PiPER",
+        "避障",
+        "flow matching",
+        "推理时修正",
+        "动作块",
+        "真机"
+      ]
+    },
+    {
+      "title": "CURRY: A Vision-Conditioned Residual Learning Framework for Agile Whole-Body Loco-Manipulation",
+      "authors": [
+        "Zhixing Zhang",
+        "Yinhuai Wang",
+        "Zixuan Zhuang",
+        "Yansong Zhang",
+        "Qihan Zhao",
+        "Jiayang He",
+        "Koukou Luo",
+        "Ping Tan"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.06923",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：敏捷的全身移动操作需要机器人用自身视角感知去把握接触时机，同时保持平衡；现有方法要么用昂贵的视觉 RL / 蒸馏训端到端像素到动作策略，要么把视觉压成低频运动指令，动态交互时反应慢。做法：CURRY 保留一个稳定的本体感知基础策略，只学习交互所需的“视觉相关动作修正”。分三步：先训一个不带物体、跟踪参考全身动作的基础策略；再训一个用特权物体状态学交互技能的教师策略；最后在教师访问过的状态上同时查询两个策略，用它们的动作差作为监督，以行为克隆训练一个残差策略，残差策略输入本体感知和自身视角深度图。",
+      "analysis_zh": "结果：在拾放、接抛、单手运球三个任务上做仿真评估，并在 Unitree G1 人形真机上部署了拾放和接抛；用 224×224 深度图可以跑到 50 Hz 控制频率；成功率和训练效率都优于强基线。新意：不重训全身策略，而是“基础策略 + 视觉残差”，把视觉学习的代价降下来，同时保住平衡能力。局限：真机只有人形 G1，运球只在仿真；摘要没提开源。",
+      "relevance_zh": "虽然是人形，但“稳定本体策略 + 深度残差修正”的结构很适合迁到 GO2+PiPER：底层用已有的腿臂全身控制策略，抓取阶段只学一个基于 D435i 深度图的残差，比端到端视觉 RL 好训很多。复现性：需要 Isaac 类仿真里的特权教师，流程清楚，适合作为开题里“视觉闭环全身抓取”的技术路线参考。",
+      "score": 8.2,
+      "priority": "高",
+      "tags": [
+        "全身控制",
+        "残差学习",
+        "深度视觉",
+        "教师-学生",
+        "人形",
+        "G1",
+        "sim2real",
+        "真机"
+      ]
+    },
+    {
+      "title": "GRACE-VLA: Geometry-Guided Rapid and Adaptive Contact-Aware Execution for Flow-Matching Vision-Language-Action Models",
+      "authors": [
+        "Zhuolun Zhong",
+        "Yaolin Wang",
+        "Fengyuan Zuo",
+        "Minquan Zhang",
+        "Runchen Lin",
+        "Qixiang Jiang",
+        "Hao Li"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.06802",
+      "categories": [
+        "cs.RO",
+        "cs.AI",
+        "cs.LG"
+      ],
+      "summary_zh": "问题：flow-matching VLA 的 3D 定位、快速去噪、执行节奏通常被分开处理：外接 3D 模块增加延迟，少步去噪又会卡在 VLM 预填充瓶颈上。做法：GRACE-VLA 只用观测学一个 20 步的正运动学“锚点”（在冻结 VLM 下训练 3000 步，不用深度编码器也不做 flow 蒸馏），通过零初始化的加性残差注入，同时用来提高接触精度、从第一步 Euler 起引导少步去噪；推理时一个跑在 CPU 上的轻量 HorizonRouterMLP 复用该锚点和第一步草稿，在接触附近缩短动作块长度，在自由空间拉长。",
+      "analysis_zh": "结果：在 π0.5 的 RoboMimic 上，总体成功率在五个基线中排第一，Square 任务四个随机种子平均提升 5.25 个百分点；在单侧间隙 1.25 mm 的 ToolHang 上，零样本迁移的 HorizonRouterMLP 在四个 SmolVLA 种子上比固定 h=10 高 13.50 个百分点，VLM 调用减少三分之一以上；在 Clean LIBERO 上 π0.5 达到 5.52 倍加速、单卡 RTX 4090 摊销吞吐 211.1 Hz、成功率 98.25%（LIBERO-Long 100%）。局限：摘要里全是仿真基准，没有真机实验。",
+      "relevance_zh": "对 han 的“末端精细抓取”有用的是两点：接触附近自动缩短动作块（更细的闭环），以及用正运动学锚点替代深度编码器，算力更省。PiPER 上跑 SmolVLA/π0.5 时可以借鉴 HorizonRouter 的思路。复现性：方法基于开源的 SmolVLA 和 π0.5，但摘要没说代码是否公开，且需要自己补真机验证。",
+      "score": 7.5,
+      "priority": "中",
+      "tags": [
+        "VLA",
+        "flow matching",
+        "精细操作",
+        "接触",
+        "自适应动作块",
+        "SmolVLA",
+        "π0.5",
+        "仿真"
+      ]
+    },
+    {
+      "title": "Sight-RLT: Control-Oriented RL Tokens from Vision-Language-Action Models",
+      "authors": [
+        "Zixuan Huang",
+        "Yanxiang Ma",
+        "Jianyuan Guo",
+        "Jiaqi Liu",
+        "Leyang Wang",
+        "Jiahang Bai",
+        "Ze Chen",
+        "Kaixin Liu",
+        "Erjin Zhou",
+        "Chang Xu"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.07033",
+      "categories": [
+        "cs.RO",
+        "cs.CV"
+      ],
+      "summary_zh": "问题：VLA 可以作为精细操作在线 RL 的基础，但重建 VLA 隐特征不能保证留住控制相关信息，而且轻量控制器还得学会怎么用这些读出。做法：Sight-RLT 从冻结 VLA 特征中提取并融合控制相关读出：主读出是隐藏层池化（每个原始特征通道的平均响应，不需要额外训练）；再加 Action-Q，用示教动作学习局部的逐 token 注意力，突出被全局平均稀释的局部线索；在 actor 和 critic 中用“上下文条件的后融合”联合使用两种读出。另外提出了视觉精细操作在线改进的仿真套件 ManiSkill-Fine。",
+      "analysis_zh": "结果：在 ManiSkill 和 ManiSkill-Fine 上达到 SOTA，相对 RLT 在见过的初始化上提升 22.3%，未见过的初始化上提升 26.7%；还有真机实验、消融和几何探针支持其设计。新意：明确把问题定义为“怎么从冻结 VLA 里读出控制有用的信息”，给 VLA + 在线 RL 精修提供了一个轻量做法。局限：摘要未给真机平台和数字；代码“将会开源”，目前还没有。项目页 https://thesleepypig.github.io/Sight-RLT-web/。",
+      "relevance_zh": "思路适合“先模仿学习/VLA 打底，再在 PiPER 上用少量在线 RL 精修末端抓取”的路线：VLA 冻结，只训小的 actor-critic，真机上训练成本低。ManiSkill-Fine 可以作为 han 做精细抓取方法对比的仿真基准。复现性：等代码放出后再评估，目前先读方法部分。",
+      "score": 7.2,
+      "priority": "中",
+      "tags": [
+        "VLA",
+        "在线RL",
+        "精细操作",
+        "特征读出",
+        "ManiSkill",
+        "基准"
+      ]
+    },
+    {
+      "title": "STIER: Stereo-Anchored, Identity-Aware Metric 4D Hand Egocentric Reconstruction for Robot Learning",
+      "authors": [
+        "Yuanfan Xu",
+        "Zhehao Xu",
+        "Shurui Zheng",
+        "Chendianer Feng",
+        "Jiesen Zhao",
+        "Kunyang Lin",
+        "Feng Gao",
+        "Chao Yu"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.07222",
+      "categories": [
+        "cs.RO",
+        "cs.CV"
+      ],
+      "summary_zh": "问题：扩展机器人学习需要大量带可靠动作标注的示教，遥操作成本高；第一视角人类视频是更便宜的数据源，但单目手部重建在绝对尺度和深度上有歧义，而操作恰恰需要准确的空间位置；还要跨视角、跨时间保持“佩戴者的手”的身份关联，并兼容不同设备。做法：STIER 是离线流程，用微调的视觉语言模型挑出佩戴者自己的手，做时间跟踪，再把时序手部重建锚定到双目立体估计出的尺度和位置上，得到度量尺度的 4D 手部轨迹。",
+      "analysis_zh": "结果：在 HOT3D、UmeTrack、SHOW3D 上，绝对 MPJPE 比每个数据集上的最好基线平均降低 43.8%；在三个真机任务上，用 STIER 重建动作训练的策略平均成功率是两个单目基线的 2.7 倍。新意：用双目几何解决单目尺度歧义，并处理多人场景下的手部身份问题。局限：需要标定好的双目第一视角设备；摘要未说明真机平台和是否开源。",
+      "relevance_zh": "和 han 的“数据采集与示教”方向相关：如果想用人类第一视角视频给 PiPER 提供抓取示教，度量尺度准确的手部轨迹是关键。RealSense D435i 本身就有双目红外，可以考虑作为头戴采集设备的替代方案。复现性：流程是离线的，取决于代码是否公开。",
+      "score": 6.8,
+      "priority": "中",
+      "tags": [
+        "人类视频",
+        "手部重建",
+        "双目",
+        "数据采集",
+        "模仿学习",
+        "第一视角"
+      ]
+    },
+    {
+      "title": "TRACE: Tracking Intra- and Inter-Chunk Evolution via Action-to-Action Attention for VLA Failure Detection",
+      "authors": [
+        "Mingxiang Shen",
+        "Tianhao Lyu",
+        "Yutong Fu",
+        "Yuting Chen",
+        "Qingchen Li",
+        "Guanglei Ding",
+        "Jiajia Chen",
+        "Yijia Zhang",
+        "Guanghui He",
+        "Ningyi Xu"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.06941",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：VLA 在闭环执行中可能“静默失败”，比如抓偏、卡住、碰撞，需要可靠的在线失败检测；现有检测器要么依赖外部 VLM，要么反复采样动作，开销大，要么只用压缩的策略内部表征，丢掉了动作块内各个未来动作之间的依赖关系。做法：作者发现 VLA 动作专家里的“动作-动作注意力”直接暴露了这种依赖，并且它随重规划的演化可以反映执行健康度：成功轨迹呈现规律、随进度推进的模式，失败前常出现停滞、振荡或发散。TRACE 提取每个动作块内的关系信息，并因果地建模它在连续重规划步之间的演化，只复用单次前向的注意力图。",
+      "analysis_zh": "结果：在 π0、π0.5、RhinoVLA 上，于 LIBERO 和真实任务中，TRACE 的总体准确率和及时性在所有对比检测器里最好，能泛化到未见任务，推理延迟开销可以忽略。新意：不加外部模型、不重复采样，直接读 VLA 内部注意力做失败检测。局限：需要能访问 VLA 动作专家的注意力图，只适用于这类结构；摘要未说明开源。",
+      "relevance_zh": "在 PiPER 上部署 VLA 抓取时，失败检测可以触发重抓或交还给传统控制器，属于工程上很实用的“安全兜底”。复现性：只要用的是 π0/π0.5 这类开源 VLA，就能拿到注意力图，实现门槛不高。",
+      "score": 6.5,
+      "priority": "低",
+      "tags": [
+        "VLA",
+        "失败检测",
+        "注意力",
+        "π0",
+        "在线监控",
+        "真机"
+      ]
+    },
+    {
+      "title": "$Ψ_{0.1}$: A Steerable Humanoid VLA Model for Long-Horizon Loco-Manipulation",
+      "authors": [
+        "Hongyi Jing",
+        "Jionghao Wang",
+        "Songlin Wei",
+        "Weiduo Yuan",
+        "Liang Heng",
+        "Haoyi Lin",
+        "Yunwan Fu",
+        "Junsoo Kim",
+        "Andrew Park",
+        "Xiawei Liu",
+        "Muchen Xu",
+        "Xin Li",
+        "Wenping Wang",
+        "Di Huang",
+        "Yue Wang"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.06431",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：VLA 能高效预测动作块，但遇到分布外任务时容易照搬训练轨迹；世界模型泛化更好，但推理太慢，满足不了人形移动操作的实时要求。做法：Ψ0.1 是一个混合式人形基础模型：先训练一个带时间条件的图像世界模型，预测未来图像来引导执行；再把现有 VLA 改造成同时以未来图像为条件，在动作空间里充当规划器，把人形从当前观测引导向未来图像；最后搭建实时执行管线，把动作流式送给全身控制器，支持踢、弯腰等解耦控制器难以做出的动作。VLA 预训练时用可变长度动作块预测。",
+      "analysis_zh": "结果：在七个真实任务上整体表现最好，在新场景、未见物体和布局下成功率比最强基线高 25%，跨任务衔接的任务进度高 43%，支持最长约 5 分钟的全身移动操作长任务。新意：用“世界模型预测目标图像 + VLA 追目标”的方式实现可引导性。局限：面向人形，模型规模大；摘要未说明开源和具体硬件算力需求。",
+      "relevance_zh": "对 GO2+PiPER 的直接可用性有限，但“生成目标图像再让策略去追”的长时序移动操作思路可以作为开题综述里 VLA + 全身控制方向的代表工作。复现性低：需要大规模数据和算力。",
+      "score": 5.8,
+      "priority": "低",
+      "tags": [
+        "VLA",
+        "世界模型",
+        "人形",
+        "长时序",
+        "移动操作",
+        "全身控制",
+        "真机"
+      ]
+    }
+  ]
+}

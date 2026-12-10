@@ -1,0 +1,364 @@
+{
+  "date": "2026-12-09",
+  "source_query": "基于 data/arxiv_raw/2026-12-09.json（arXiv API 自动抓取，fetched_at 2026-12-09T15:28:06+08:00，窗口 2026-12-02T15:28:06+08:00 至 2026-12-09T15:28:06+08:00，共 125 篇候选）。2026-12-10 运行时（约 09:45 北京时间）main 上还没有当天 raw 文件，因此解读最新一个尚无 digest 的 12-09 批次。从 125 篇中选出与腿臂移动操作、末端精细抓取、PiPER/Go2 真机、标定与 sim2real 最相关的 12 篇。每篇标题、作者已通过 arXiv API（export.arxiv.org，查询时间约 2026-12-10T09:50+08:00）对照核对一致；内容只取自 arXiv 摘要和 comments。",
+  "overview_zh": "这一批（12-02 至 12-09）候选量很大（125 篇），主力是人形机器人（Unitree G1）的全身移动操作和各种 VLA 后训练/安全/世界模型工作，四足+机械臂本体的新论文反而不多。和 han 课题最贴近的有三条线：一是“近场感知”，腕部深度怎么在抓取/放置阶段起作用（腕部 dToF + 阶段门控，堆叠成功率 25%→80%），D405 正好对得上；二是抓取位姿生成往“任务导向 + 朝向可控”走（LOD-Grasp 用扩散模型同时控制功能部位和朝向）；三是移动操作里用腕部相机做主动感知、看清盲区再动手（EnRoute3D）。另外 PiPER-X 真机出现在两篇 VLA 论文里（StED 自我改进、GraphGit 场景图记忆），说明这套硬件已成为 VLA 社区常用平台；EdgeWAM 在 Jetson Orin NX 上跑世界动作模型，对把策略直接部署到 GO2 EDU 上有参考价值。力控方向有 CIVI（把力信息渲染进图像）和 WrenchVLA（直接输出末端力旋量），标定与 sim2real 有 RoboRAS 和 ActuatorTwin，都是低成本硬件可借鉴的工具。",
+  "items": [
+    {
+      "title": "Bridging the Near-Field Blind Spot: Phase-Selective Geometric Guidance for Dexterous VLAs",
+      "authors": [
+        "Bihui Yin",
+        "Jiayun Li",
+        "Kai Miao",
+        "Yilin Mo"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.12606",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：VLA 做精细灵巧操作时，腕部 RGB 没有尺度信息，而且末端一靠近物体就被手/夹爪自己挡住，近场几何感知很差。做法：在腕部加一个直接飞行时间（dToF）深度传感器，提出“自遮挡感知的几何效用门控”（Geometric Utility Gate）：在线时把深度通过带门控、零初始化的交叉注意力残差注入 Action Expert，不破坏预训练 VLM 的接口；训练时再加一个只在训练用的 Generation Expert，预测执行动作之后的深度，用门控加权的损失监督，让动作和几何后果对齐。门控先离线自掩码预训练得到“距离先验”，再在策略联合训练中细化。",
+      "analysis_zh": "结果（作者自称初步的第一阶段结果）：真机三方块堆叠，成功率从 RGB-only 的 π0.5 的 25.0% 提到 80.0%，高于只做当前帧融合（55.0%）和不加门控的未来监督（65.0%）；轨迹分析显示门控在抓取和放置阶段激活更高、在空闲和搬运阶段更低，和“深度只在近场关键阶段有用”的假设一致。新意：把“深度什么时候有用”显式建模成阶段相关的门控，而不是全程无差别融合。局限：只有一个真机任务、20 次级别的试验，作者自己说第二阶段才会补无门控消融、插槽插入、开柜取物和未见尺寸/桌高的泛化；摘要未提代码。",
+      "relevance_zh": "和 han 的末端精细抓取高度相关：D405 本身就是近距离（约 7cm 起）腕部深度相机，比 dToF 分辨率更高，可以直接替换文中的腕部 dToF，装在 PiPER/PiPER-X 末端。可借鉴的是“零初始化交叉注意力残差注入深度 + 阶段门控”这一招，在 π0.5 / SmolVLA 等开源 VLA 上加一个深度分支即可试验。复现性：方法描述清楚但未开源，需要自己实现门控和 Generation Expert；GO2 上做腿臂抓取时，近场阶段由腕部 D405 主导、远场由机身 D435i 主导，正好对应这个思路。",
+      "score": 9,
+      "priority": "高",
+      "tags": [
+        "VLA",
+        "腕部深度",
+        "近场感知",
+        "精细操作",
+        "π0.5",
+        "深度融合",
+        "D405 可替代"
+      ]
+    },
+    {
+      "title": "LOD-Grasp: Language-Aligned Diffusion with Part-Orientation Conditioning for Task-Oriented Grasping",
+      "authors": [
+        "Yupeng Zhou",
+        "Deyun Qin",
+        "Hanqian Luo",
+        "Zezhi Liu",
+        "Shuaijie Li",
+        "Yongchun Fang"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.13117",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：任务导向抓取不只要抓得稳，还要抓对功能部位、用对朝向（比如递刀要握刀柄、刀刃朝外），现有语言引导方法大多只推断抓取区域，朝向靠示教、检索或事后过滤，语言无法显式控制朝向。做法：把问题定义为同时以“目标功能部位 + 任务相关朝向”为条件的语言引导 6-DoF 抓取生成。LOD-Grasp 两阶段：先用结构化的“部位-朝向”描述训练带显式方向引导的条件扩散模型，得到可控抓取先验；再用 LoRA 微调的 LLM 把自由文本指令映射到这个条件空间。同时发布 POAGraspNet 数据集：205 个物体实例、14 万个仿真生成的 6-DoF 抓取，并标注了任务与功能部位、兼容朝向的对应关系。",
+      "analysis_zh": "结果：朝向成功率仿真 91.96%、真机 92.50%，优于所有对比基线，作者称有较强的 sim-to-real 泛化。新意：把“朝向”从后处理提升为扩散生成的显式条件，并用 LLM 做语言到条件的桥接，结构清晰。局限：摘要没有说明真机平台、相机配置和试验次数，也没说是否开源；物体集合 205 个实例，开放类别泛化待验证。",
+      "relevance_zh": "这是 han 课题里“抓取位姿生成”这一环的直接候选：输入点云（可来自 D435i/D405）、输出 6-DoF 抓取，再交给 PiPER 的 IK 执行，平行夹爪场景完全适用。腿臂场景下可以作为“走到桌边后的末端抓取模块”。复现性：如果 POAGraspNet 和代码放出，可以直接在 PiPER 上做任务导向抓取实验；需要关注其夹爪模型是否和 PiPER 夹爪尺寸接近，必要时重新仿真生成抓取。",
+      "score": 8.5,
+      "priority": "高",
+      "tags": [
+        "抓取位姿生成",
+        "任务导向抓取",
+        "扩散模型",
+        "6-DoF",
+        "语言引导",
+        "数据集"
+      ]
+    },
+    {
+      "title": "EnRoute3D: Active 3D Exploration in Occluded Spaces with Mobile Manipulators",
+      "authors": [
+        "Jiamei Ren",
+        "Zihao Mao",
+        "Peng Qiu",
+        "Chao Wang",
+        "Wenjie Song"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.13083",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：带关节腕部相机的移动操作机器人可以伸进窄缝、柜子内部去看机身相机看不到的地方，但要同时满足可见性、可达性和碰撞约束，协调多个盲区的观测很难。做法：EnRoute3D 是一个“沿路线”的主动三维探索框架：联合考虑可见性和几何可达性，找出信息量大的视点及其对应的底盘候选站位，构成主动感知任务；把这些任务沿参考路线组织，让盲区观测和底盘行进协同；再用连续观测窗口按增量覆盖率挑选互补视点，并用可行的全身轨迹执行。",
+      "analysis_zh": "结果：仿真中比传感器配置相同的基线探索更快、盲区覆盖更完整；真机实验展示了对室内遮挡区域的逐步探索（摘要只给定性描述，没有给出真机数值）。新意：把“底盘站位 + 臂上相机视点”作为一个联合的全身感知问题来规划。局限：关注的是感知/建图，不含抓取本身；摘要未说明平台和开源情况。",
+      "relevance_zh": "对 GO2+PiPER 很实用：PiPER 末端装 D405 就是一个“可移动的腕部相机”，GO2 机身 D435i 看不到柜内、桌下时，可以用这种“选站位 + 选腕部视点”的方法先看清再抓。腿式底盘还能调机身高度/俯仰，比轮式底盘多自由度，是一个可以做的延伸点。复现性：需要自己搭可达性图和全身轨迹；思路可先在 Isaac/MuJoCo 里用 GO2+PiPER 模型验证。",
+      "score": 8,
+      "priority": "高",
+      "tags": [
+        "移动操作",
+        "主动感知",
+        "腕部相机",
+        "全身规划",
+        "遮挡",
+        "三维探索"
+      ]
+    },
+    {
+      "title": "Structured Experience Distillation for VLA Self-Improvement",
+      "authors": [
+        "Yuchen Yang",
+        "Yue Wu",
+        "Shilin Zhang",
+        "Wenhao Wu",
+        "Xinyi Xie",
+        "Rui Wang",
+        "Pichao Wang",
+        "Junyan Wang",
+        "Zhenhong Sun",
+        "Zhi Wang"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.12927",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：VLA 的递归自我改进需要把有限的交互变成有效监督，但同质化采集和均匀模仿浪费了成功经验里的结构：行为覆盖不够，也忽略了同一状态下不同动作的价值差异。做法：StED 用增强分支探索的蒙特卡洛树搜索（MCTS）收集多样的成功行为，并记录同一状态下其他动作的结果；再用策略原有的监督目标做蒸馏，用搜索回传的经验动作价值给高价值动作更大权重，同时保留多种成功方案。更新后的策略为下一轮提议动作，搜索结果训练的 Q 评估器引导后续搜索。",
+      "analysis_zh": "结果：RoboTwin 2.0 上直接策略成功率 +8.1 个点，EB-Habitat 上 +27.2 个点；三轮后 Qwen3.5-4B 在 EB-Habitat 上超过 Qwen3.5-27B 6.7 个点；在 AgileX PiPER-X 双臂真机上，六个真实操作任务的成功率从 38.3% 提升到 57.8%（+19.5 个点）。新意：把“搜索出来的多样成功经验 + 动作价值”结构化地蒸馏回 VLA，而不是简单把成功轨迹加回数据集。局限：真机上做 MCTS 需要大量交互和复位，摘要没讲真机搜索的成本和复位方式；未提开源。",
+      "relevance_zh": "直接在 PiPER-X 双臂上验证，硬件和 han 一致，真机数字有参考价值。对 han 的用处：在 PiPER 上训好 ACT/π0 类策略后，可以借鉴“多分支尝试 + 按结果加权蒸馏”的自我改进循环，减少重新人工示教。复现性：思路可复现，但完整 MCTS 更适合先在仿真（RoboTwin 2.0 本身支持 PiPER 类双臂）里跑，真机阶段需要自动复位方案。",
+      "score": 7.5,
+      "priority": "中",
+      "tags": [
+        "VLA",
+        "自我改进",
+        "MCTS",
+        "PiPER-X",
+        "真机",
+        "RoboTwin"
+      ]
+    },
+    {
+      "title": "GraphGit: A Robotic Manipulation System with Scene-Graph Memory and Checkable World Modeling",
+      "authors": [
+        "Xin Long",
+        "Yue Cao",
+        "Ziyue Zhang",
+        "Guanqiu Guo",
+        "Chuan Yan",
+        "Haojia Gao",
+        "Zhuo Zou",
+        "Xueqian Wang",
+        "Bokui Chen"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.13192",
+      "categories": [
+        "cs.RO",
+        "cs.AI"
+      ],
+      "summary_zh": "问题：很多操作任务依赖已经看不到的信息，比如不透明箱子里已经放了几块、刚才高亮的是哪个方块、物体是机器人还是人挪动的；VLA 只看当前画面，一旦画面信息不全就会失败，而文字/关键帧/预测图像形式的记忆又很难判断下一步是否真的完成。做法：GraphGit 把场景记成带版本的场景图，每个变化都作为一次带类型的“提交”记录下来，并注明是谁造成的；世界模型读取这段历史，预测任务所需的下一个变化，转成给 VLA 执行器的具体子目标；由于预测和图的记录是同一格式，系统直接把它和之后的观测比对来确认完成，不需要单独训练验证器。",
+      "analysis_zh": "结果：在 RoboMME 基准的记忆任务仿真和真实 Piper X 机械臂上，在计数、物体恒存、区分机器人自身动作与人的动作等方面明显优于无记忆的 π0.5；完整变化历史比当前场景图快照有用得多（摘要未给具体数值）。新意：用类 git 的“变化记录”代替“当前状态”做机器人记忆，并天然可校验。局限：6 页短文，依赖场景图感知的准确性；摘要无具体数字和开源信息。",
+      "relevance_zh": "真机就是 Piper X，和 han 的 PiPER-X 一致。对腿臂移动操作的长时序任务（比如移动中多次取放、需要记住哪些已经抓过）有参考意义：VLA 负责末端执行，上层用可校验的场景图记忆。复现性：场景图 + π0.5 执行器在 PiPER-X 上可以搭，但需要自己实现提交记录和世界模型部分。",
+      "score": 7,
+      "priority": "中",
+      "tags": [
+        "VLA",
+        "场景图记忆",
+        "长时序",
+        "PiPER-X",
+        "π0.5",
+        "世界模型"
+      ]
+    },
+    {
+      "title": "EdgeWAM: An Efficient One-Step World Action Model for Low-Cost Edge Device Manipulation",
+      "authors": [
+        "Dake Zhong",
+        "Choo Sin Wai",
+        "Jingye Zhang",
+        "Zhifang Liu",
+        "Siyao Xiao",
+        "Zirong Ding",
+        "Yuhong Zhang",
+        "Kangjie Chen",
+        "Dongbin Zhang",
+        "Guorui Song",
+        "Guocun Wang",
+        "Peng Jiao",
+        "Haoqian Wang"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.08581",
+      "categories": [
+        "cs.RO",
+        "cs.CV"
+      ],
+      "summary_zh": "问题：基于视频生成模型的世界动作模型（WAM）物理先验强，在难的双臂任务上通常优于 VLA，但完整视频主干显存大，动作解码器的迭代去噪又占了大部分延迟，几乎无法部署到低成本边缘设备。做法：EdgeWAM 只保留视频主干的浅层块，用分组动态层混合读取各层（相邻块共享投影、注意力和归一化）；训练时额外用当前帧的伪 RGB 点图做监督来增强空间感知，不增加参数和推理开销；再用一个运动学感知的单步解码器替代 ActionDiT，一次前向生成整个动作块，并加正运动学位姿损失缓解关节空间监督的各向同性问题。",
+      "analysis_zh": "结果：RoboTwin 2.0 C2C 平均成功率 80.4%，LIBERO 98.9%，LIBERO-Plus 73.6%；在 Jetson Orin NX 上做真实双臂操作，每个动作块 122.0 ms、显存 6.0 GB，比 π0.5 快 8.6 倍。新意：把“视频世界模型做策略”压到边缘端可用的量级，单步解码是关键。局限：真机细节（平台、任务数、成功率）摘要里没有展开；未提开源。",
+      "relevance_zh": "GO2 EDU 的扩展坞就是 Jetson Orin（NX 版本），这篇证明了 WAM/VLA 类策略在 Orin NX 上 6GB 显存、约 8Hz 出动作块是可行的，对“策略跑在狗身上而不是外接工作站”很有参考价值。复现性：取决于代码是否公开；即使不开源，“浅层主干 + 单步解码 + FK 位姿损失”这套压缩思路也可以用到 han 自己在 PiPER 上训练的 Diffusion Policy/ACT 上。",
+      "score": 7.5,
+      "priority": "中",
+      "tags": [
+        "世界动作模型",
+        "边缘部署",
+        "Jetson Orin NX",
+        "单步解码",
+        "双臂",
+        "RoboTwin"
+      ]
+    },
+    {
+      "title": "Contact-Informed Visuomotor Interface: Learning Force-Vision Fusion in Image Space for Contact-Rich Manipulation",
+      "authors": [
+        "Chenxi Liu",
+        "Haorun Jia",
+        "Guoshai Yang",
+        "Feng Wang",
+        "Chenyu Liu"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.13510",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：接触丰富的操作中，看起来一样的画面可能对应不同的接触状态和受力，纯视觉策略分辨不了。做法：CIVI（Contact-Informed Visuomotor Interface）把力/力矩信息“画”进 RGB 观测里，以便各种视觉运动策略复用：先训一个以动作为监督、把力矩历史和视觉 token 融合的教师；再训一个学生渲染器，把教师的表示蒸馏成图像残差，在图像和接触开关固定时让它匹配教师对不同力矩历史的特征响应；渲染图像经冻结的视觉通路监督，接触门控只在交互阶段启用渲染。每个任务里冻结的渲染器可被下游不同策略共享，且不改原有架构和训练目标。",
+      "analysis_zh": "结果：在 LIBERO-FT、ForceBench 和三个真实任务上评估；Weight Sort 上 π0 成功率从 44.5% 提到 79.0%；真机任务上 π0 平均 +20.0 个点、Diffusion Policy 平均 +18.3 个点。新意：用“图像空间残差”作为力觉接口，现成视觉策略无需改结构即可利用力信息，工程上很友好。局限：需要腕部力/力矩传感器采集数据；渲染器按任务训练，跨任务泛化未说明。",
+      "relevance_zh": "PiPER 没有末端六维力传感器，但其关节电流/力矩反馈可以估计末端力（精度有限），或者加装一个小型六维力传感器。对 han 的精细抓取/接触操作有启发：不想改 Diffusion Policy 结构时，可以用这种方式把力信息塞进图像。复现性：中等，关键依赖力信号质量。",
+      "score": 6.5,
+      "priority": "中",
+      "tags": [
+        "力视觉融合",
+        "接触丰富操作",
+        "Diffusion Policy",
+        "π0",
+        "力控"
+      ]
+    },
+    {
+      "title": "WrenchVLA: Learning Direct Wrench Control from Motion Demonstrations",
+      "authors": [
+        "Yannik Blei",
+        "Reihaneh Mirjalili",
+        "Seongjin Bien",
+        "Michael Krawez",
+        "Lukas Rosenberger Schmid",
+        "Wolfram Burgard"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.12116",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：很多操作需要精确控制接触力和力矩，但大多数 VLA 输出位姿轨迹，把力交给底层控制器；示教数据也几乎都是位姿轨迹，缺少带力指令的数据。做法：WrenchVLA 是第一个只用末端力旋量（wrench）作为动作空间的多任务 VLA，并且只用普通运动示教就能训练：训练时用一个可微机器人模型，在考虑实测或重建的交互力的情况下，预测一串力旋量指令会产生的运动，再用动力学损失把这些运动的位姿和速度与示教对比。",
+      "analysis_zh": "结果（初步实验）：仿真按压任务能准确复现所要求的力行为；真机齿轮插装几乎全部成功；在需要高位置精度的仿真基准上仍有竞争力，且直接回归使推理时间最多缩短 4 倍。新意：绕开“缺力数据”的问题，用可微动力学把位姿示教转成力指令监督。局限：摘要明确是初步实验；需要较准确的机器人动力学模型和力矩控制接口，实验平台未在摘要中说明。",
+      "relevance_zh": "对 han 的“接触/力控”方向有方法论价值。PiPER 支持 MIT 模式（关节力矩/阻抗）控制，理论上可以执行末端力旋量指令，但动力学模型精度（摩擦、减速器）是瓶颈，需要先做辨识（可参考同日的 ActuatorTwin）。复现性：偏难，建议先在仿真里验证。",
+      "score": 6,
+      "priority": "中",
+      "tags": [
+        "VLA",
+        "力控",
+        "力旋量动作空间",
+        "可微动力学",
+        "插装"
+      ]
+    },
+    {
+      "title": "RoboRAS: A Unified Calibration and Domain Randomization System for Zero-Shot Sim-to-Real",
+      "authors": [
+        "Zengxiang Huang",
+        "Zhexiong Wang",
+        "Zhengyi Fang",
+        "Yuchen Bian",
+        "Hanbing Zhang",
+        "Qimai Yan",
+        "Guangxin Yang",
+        "Shengze Xu",
+        "Jianjie Chen",
+        "Haoyang Luo",
+        "Mingzhe Liu",
+        "Haifeng Zhang",
+        "Qiaozhi Wang"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.12589",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：仿真大规模合成数据再零样本迁移到真机是降低数据成本的关键，但真机和仿真同时存在运动学、传感和控制失配，现有工作缺少把标定和域随机化（DR）连起来的端到端 Real-to-Sim-to-Real 流程。做法：RoboRAS 是跨本体的统一标定 + 后验驱动 DR 系统，只用机载传感器和低成本标定板、不需要外部测量设备。标定阶段在乘积流形上做鲁棒 MAP 估计，并做二阶矩协方差标定以避免后验坍缩；迁移阶段提出 SAEP，把高维标定后验最优投影到仿真器可调参数上，得到免调参的联合 DR 分布，并给出标定误差和迁移成功率之间的理论界。",
+      "analysis_zh": "结果：在双臂、轮式臂和人形平台上，重投影误差比开源工具最多降低 84%，闭环三维跟踪误差降低近一个数量级，90% 置信覆盖率从 <2% 恢复到 93.3%；所得 DR 实现 88% 的零样本操作成功率，优于手调 DR 和其他基线。新意：把手眼/运动学标定的不确定度直接变成 DR 分布，而不是凭经验设随机范围。局限：数学较重，摘要未提开源。",
+      "relevance_zh": "han 的系统里手眼标定（D405 眼在手上、D435i 眼在手外/机身）是绕不开的环节，这篇提供了“标定完不只要一个值，还要不确定度，并用于仿真 DR”的思路，对 GO2+PiPER 做 sim2real 抓取很有用。复现性：只需标定板和机载相机，硬件门槛低；算法需要自己实现或等开源。",
+      "score": 7,
+      "priority": "中",
+      "tags": [
+        "手眼标定",
+        "sim2real",
+        "域随机化",
+        "标定不确定度",
+        "零样本迁移"
+      ]
+    },
+    {
+      "title": "ActuatorTwin: Physics-Guided Actuator Modeling for Sim-to-Real Transfer and Diagnosis",
+      "authors": [
+        "Chun Yuan",
+        "Zhiyong He",
+        "Zixuan Lu",
+        "Yanjia Huang",
+        "Dewen Guo",
+        "Yumeng He",
+        "Fanlian Zeng",
+        "Chenfanfu Jiang",
+        "Yin Yang"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.10060",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：sim-to-real 操作需要准确的执行器动力学，但标准仿真器很少建模关节非线性、静摩擦和方向不对称；没有外部传感器时，重力、转子惯量和摩擦在带噪运动里紧紧耦合，很难分开辨识。做法：ActuatorTwin 是物理引导、与任务无关的框架，只用指令和编码器数据从通用运动中辨识可复用的关节动力学：把力矩控制和位置控制的机械臂统一映射到力矩域，用双向准静态位姿分离重力，用时间积分辨识转子惯量，再训练紧凑的静/动摩擦网络配合耦合的粘滑求解器；剩余未建模抖动用与验证集匹配的高斯随机化覆盖。",
+      "analysis_zh": "结果：在 Franka Research 3、SO101 和 OpenManipulator-X 上，每台机器人一个冻结模型就能达到毫米级回放精度，并在没有力标签的情况下估计滑动外力；跨任务 sim-to-real 迁移和真实故障复现只有初步结果。新意：低成本臂（SO101、OpenManipulator-X）也能只靠编码器做执行器建模。局限：6 页短文，迁移结果是初步的。",
+      "relevance_zh": "PiPER 属于低成本臂，减速器摩擦和回差明显，正适合这种只用指令+编码器的辨识方法；辨识出的模型可以用于 Isaac/MuJoCo 里的 PiPER 仿真，以及无传感器的末端外力估计（对精细抓取的接触检测有用）。复现性：较高，硬件上不需要额外传感器。",
+      "score": 6.5,
+      "priority": "中",
+      "tags": [
+        "执行器建模",
+        "系统辨识",
+        "sim2real",
+        "摩擦建模",
+        "低成本机械臂",
+        "外力估计"
+      ]
+    },
+    {
+      "title": "A Portable Data Collection System with Human Gaze toward Coarse-to-Fine Imitation Learning",
+      "authors": [
+        "Joonwoo Hur",
+        "Linan Deng",
+        "Jiung Yang",
+        "Nayoung Oh",
+        "Kyunggeune Oh",
+        "Daehyung Park"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.12717",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：粗到细（coarse-to-fine）模仿学习需要多粒度示教：粗层决策要全局场景，细粒度操作要局部视觉线索，而人眼注视恰好指向任务相关区域；现有便携示教设备很难在不依赖外部跟踪硬件的情况下，同时采集视觉、注视和准确的夹爪动作。做法：做了一个便携数据采集系统，包括带机载定位的手持夹爪和眼动追踪眼镜；设计了控制器安装座减小跟踪控制器与夹爪间的机械间隙，以及自适应指尖提升示教时的抓取稳定性。系统同步记录夹爪 6-DoF 位姿和 1-DoF 开合、操作者 6-DoF 头部位姿和注视方向，以及腕部和头戴相机的 RGB，约 30Hz。",
+      "analysis_zh": "结果：展示了系统能从粗粒度搬运到精细执行全过程同步采集多模态示教，支持多粒度监督。局限：摘要只有系统能力展示，没有给出用这些数据训练策略的定量结果；是硬件/数据采集类工作。新意：把注视作为“该看哪里”的监督信号接入 UMI 类手持采集。",
+      "relevance_zh": "han 做数据采集与遥操作时可参考：类 UMI 手持夹爪 + 腕部相机（可用 D405）采数据，再迁移到 PiPER；注视信号可以用来训练“先粗定位、再局部精细抓取”的两级策略，契合末端精细抓取。复现性：需要眼动仪和定位控制器（如 VR 控制器），成本中等；摘要未说明是否开源硬件设计。",
+      "score": 6,
+      "priority": "低",
+      "tags": [
+        "数据采集",
+        "手持示教",
+        "眼动注视",
+        "粗到细模仿学习",
+        "腕部相机"
+      ]
+    },
+    {
+      "title": "SpatialNav: Revisit-Aware Spatial Exploration with Active Viewpoint Generation for Zero-Shot Object Navigation",
+      "authors": [
+        "Jingzhi Huang",
+        "Junkai Huang",
+        "Yuhang Peng",
+        "Keyu Mu",
+        "Hailong Huang",
+        "Haoyang Yang",
+        "Renbo Luo",
+        "Haoang Li",
+        "Yi Wang"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.08660",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：零样本物体导航需要在未见环境里找到目标物体；现有方法的探索决策过度依赖可能误导的语义分数，并且把朝路点移动当作被动过程，浪费了沿途可获得的观测。做法：SpatialNav 包含两部分：一是基于“空间探索得分图”的可重访探索策略，选择探索未见区域或重访已观测区域的路点，不需要额外 VLM/LLM；二是主动视点生成策略，在期望空间信息增益与观测代价之间权衡，决定沿途何时、朝哪个方向看。",
+      "analysis_zh": "结果：HM3D 上 SR、SPL 分别比最强基线高 4.7、2.7 个点，MP3D 上高 4.4、0.5 个点；在 Unitree Go2 四足真机上验证了 sim2real 迁移。局限：只做导航不做操作；摘要未提开源。",
+      "relevance_zh": "真机平台就是 Go2。对 han 的腿臂移动操作来说，这是“找到目标物体并走过去”的前半段，可作为抓取前的导航模块；主动视点的思路也能与 EnRoute3D 的腕部视点规划结合。和末端精细抓取本身关系较远，所以优先级低。",
+      "score": 5,
+      "priority": "低",
+      "tags": [
+        "物体导航",
+        "零样本",
+        "主动视点",
+        "Go2",
+        "sim2real"
+      ]
+    }
+  ]
+}

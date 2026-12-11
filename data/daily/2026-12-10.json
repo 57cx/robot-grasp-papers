@@ -1,0 +1,278 @@
+{
+  "date": "2026-12-10",
+  "source_query": "基于 data/arxiv_raw/2026-12-10.json（arXiv API 自动抓取，fetched_at 2026-12-10T19:02:39+08:00，窗口 2026-12-03T19:02:39+08:00 至 2026-12-10T19:02:39+08:00，共 36 篇候选）。2026-12-11 运行时（约 09:55 北京时间）main 上还没有当天 raw 文件，因此解读最新一个尚无 digest 的 12-10 批次。从 36 篇中选出与腿臂移动操作、末端精细抓取、视觉伺服、真机后训练和 sim2real 最相关的 9 篇。每篇标题、作者已通过 arXiv API（export.arxiv.org，查询时间约 2026-12-11T09:55+08:00）对照核对一致；内容只取自 arXiv 摘要和 comments。",
+  "overview_zh": "这一批（12-03 至 12-10 窗口内的新增条目）只有 36 篇候选，VLA 相关工作占了一大半，四足+机械臂本体的新论文这次没有出现。和 han 课题最相关的有三条线：一是“部署时出问题怎么修”——DEPO 复用已有示教做真机 RL，一小时内把接近 0 的成功率拉到 96.7%；ViewLA 和 RayWrist 分别解决相机视角变化和腕部相机缺失，都是在不改预训练策略的前提下补救，对 GO2 上视角会随机身变化的情况很有参考价值。二是“几何先验回归”——GeoAct 把视觉伺服式的相对目标运动放进 VLA 动作解码，MobileRUA 把机械臂可达性投影到图像上辅助选站位。三是工具类：RobotDLSS（开源）把仿真画面渲染得接近真实，用于纯仿真数据训策略；DSAL（开源）让动作头推理加速约 9–12 倍且轨迹更平滑。四足方面只有 MT-RWM 一篇行走世界模型，可作为腿部底层控制样本效率的参考。",
+  "items": [
+    {
+      "title": "Efficient Real-World RL Post-Training in OOD Environments",
+      "authors": [
+        "Fan Yang",
+        "Ziqian Wang",
+        "Jialan Wu",
+        "Dmitry Berenson"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.15351",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：VLA 等预训练策略做完监督微调（SFT）后，任务设置一变（尤其是接触丰富的任务）就几乎失败；这时现有真机强化学习因为策略很少成功，探索效率极低。做法：提出 DEPO（Dynamics-guided Exploration and Policy Optimization），不在新环境补采示教，而是复用 SFT 时已有的示教，从中预训练一个动力学模型和一个价值函数；核心观察是示教里的动力学和任务进度在分布外（OOD）环境中仍然可迁移，即使示教动作本身不能直接用。两个模型一边引导探索，一边给 flow-matching 策略提供基于模型的梯度。",
+      "analysis_zh": "结果：两个 SFT 策略成功率接近 0 的接触丰富真机任务上，DEPO 分别在 75 分钟内达到 96.7%、54 分钟内达到 73.3%，同样训练回合数下最强基线只有 56.7% 和 13.3%。新意：不靠新示教，用“动力学+进度”的可迁移性解决真机 RL 冷启动问题。局限：摘要只报告两个任务，具体任务类型、机械臂平台和对动力学模型精度的依赖需看正文；作者给了项目页（um-arm-lab.github.io/DEPO），摘要没写明代码是否开源。",
+      "relevance_zh": "对 han 很实用：PiPER 上用 ACT / Diffusion Policy / flow 策略采完示教后，换桌高、换物体位置或把臂装到 GO2 上（基座会晃）就是典型的 OOD 场景，DEPO 提供了“不重新采示教、直接真机 RL 一小时内修好”的路线。复现性中等：需要自己实现动力学模型和价值函数的预训练，以及真机 RL 的复位流程；先在固定基座 PiPER 上做插入/对位类任务验证，再迁到腿臂平台。",
+      "score": 8.5,
+      "priority": "高",
+      "tags": [
+        "真机RL",
+        "后训练",
+        "flow matching",
+        "接触丰富",
+        "OOD适应",
+        "PiPER可复现"
+      ]
+    },
+    {
+      "title": "ViewLA: Recovering Frozen VLA Performance through Active Camera Control",
+      "authors": [
+        "Woojin Jang",
+        "Seojin Ji",
+        "Junseo Park",
+        "Seungchan Kim",
+        "Hyung-Sin Kim"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.14488",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：相机朝向或焦距一变，VLA 在熟悉的任务上也会失败。做法：提出 ViewLA，策略保持冻结，通过主动控制相机让观测重新对齐训练时的相机几何。假设训练相机参数已知、相机光心固定，以机器人本体为几何参照：一个轻量预测模块复用冻结 VLA 的特征估计图像关键点位置和焦距校正系数，本体感知给出对应的 3D 关键点，据此控制云台的俯仰、偏航和变焦，操作前用 PreAlign 对齐，执行中用 ChunkAlign 持续校正。",
+      "analysis_zh": "结果：LIBERO 各套件上、在旋转与焦距组合扰动下，各 VLA 的平均成功率恢复到 92.6–96.2%，未校正时为 21.7–88.1%；真机通过重新取景，在夹爪和目标一开始都不在外部相机视野内时也能恢复任务表现。新意：不改策略、改“相机”来解决视角分布偏移。局限：依赖固定光心和已知训练相机参数，需要可控的 PTZ 相机；主要定量结果在仿真。",
+      "relevance_zh": "对腿臂平台很有启发：GO2 机身上的 D435i 视角会随站高、俯仰和地形变化，相当于一个“会动的相机”。可以借 ViewLA 的思路，用 GO2 的机身姿态（站高/俯仰）充当云台，把观测拉回训练时的视角，再交给冻结的 VLA 或 ACT 策略，这和“用机身姿态做主动视角”的课题方向一致。复现性：摘要没提代码；关键点+本体感知求几何的部分不难自己实现，D435i 没有光学变焦，只能做旋转和平移对齐。",
+      "score": 8,
+      "priority": "高",
+      "tags": [
+        "VLA",
+        "主动视角",
+        "相机扰动",
+        "冻结策略",
+        "视角对齐",
+        "GO2机身视角"
+      ]
+    },
+    {
+      "title": "GeoAct: Explicit Geometric Action Decoding for Vision-Language-Action Models",
+      "authors": [
+        "Jiahui Zhang",
+        "Dingran Dong",
+        "Yanfang Li",
+        "Jianhui Zhang",
+        "Liqi Yan",
+        "Bin Lin",
+        "Chao Yang",
+        "Pan Li"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.14599",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：现有 VLA 直接从视觉-语言特征回归控制指令，动作专家只能隐式学会“目标位置变化→机器人运动”，因此生成的动作依赖示教布局，执行中目标挪动时难以调整。做法：提出 GeoAct，改变动作专家的输出表示，让它生成相对交互目标的运动。包含两个模块：任务相关目标选择（TTS）从指令和观测中选出交互目标作为参考位置；几何动作解码（GAD）定义相对目标的图像平面运动方向，由动作专家预测运动幅度，再借助相机内外参把图像位移和深度变化转换成三维控制指令。",
+      "analysis_zh": "结果：多个仿真基准和真机任务上优于对比方法，尤其在物体布局变化和机器人初始状态扰动下，同时模型保持轻量（摘要未给具体数字）。新意：把视觉伺服式的“相对目标的图像空间运动”嵌进 VLA 动作解码。局限：依赖准确的相机内外参和深度；摘要没有定量结果和代码信息。",
+      "relevance_zh": "思路上很贴 han 的精细抓取：本质是把 IBVS 的几何关系放进学习策略，D405 的深度+手眼标定外参正好提供 GAD 需要的输入。GO2 上基座晃动导致目标在图像里漂移时，相对目标的动作表示比绝对动作更稳。复现性：未提开源，但 GAD 的几何转换部分可以自己在 ACT / Diffusion Policy 的输出端实现，作为一个可做的小改进点。",
+      "score": 8,
+      "priority": "高",
+      "tags": [
+        "VLA",
+        "视觉伺服",
+        "几何动作",
+        "相机内外参",
+        "布局泛化",
+        "D405深度"
+      ]
+    },
+    {
+      "title": "MT-RWM: A Multi-Terrain Robotic World Model for Sample-Efficient Training of Quadrupedal Locomotion Policies",
+      "authors": [
+        "Yifan Liu",
+        "Fangyi Dai",
+        "Shiyuan Wang",
+        "Jiacai Wang",
+        "Changxin Huang",
+        "Yang Cong"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.14899",
+      "categories": [
+        "cs.RO",
+        "cs.AI"
+      ],
+      "summary_zh": "问题：用世界模型替代部分物理仿真来训四足行走策略能省交互量，但不同地形的接触动力学差异大，落地时关节速度突变很难预测。做法：提出多地形机器人世界模型 MT-RWM，由三部分组成：基于 VAE 的地形几何编码器；动作查询式主世界模型 AQPWM（因果 Transformer 编码地形表征和近期状态-动作历史，再用动作查询解码器预测下一状态、足端接触和地形隐变量）；世界模型局部校正器 WMLC，按足端接触约束修正初步预测。再把 MT-RWM 和 PPO、教师-学生框架结合，训练纯本体感知的行走策略。",
+      "analysis_zh": "结果：MT-RWM 在对比基线中预测误差最低，显著减少训练所需的物理仿真交互；真机实验中，只用 400 万次物理仿真交互训出的策略，控制表现好于用 2 亿次交互训练的 PPO 基线。新意：显式建模地形和足端接触来提升多地形世界模型精度。局限：只做行走，没有机械臂负载；摘要未写明真机平台型号和是否开源。",
+      "relevance_zh": "和 GO2 平台直接相关：GO2 背上装 PiPER 后质量分布和接触动力学都会变，需要重训或微调行走策略，MT-RWM 这类“世界模型+少量仿真”的思路可以降低重训成本。复现性一般：摘要没提代码，需要自己在 Isaac Lab / legged_gym 中实现地形编码器和校正器；可以先把它当开题里“腿部底层控制样本效率”的参考文献。",
+      "score": 7.5,
+      "priority": "中",
+      "tags": [
+        "四足行走",
+        "世界模型",
+        "PPO",
+        "教师-学生",
+        "样本效率",
+        "GO2相关"
+      ]
+    },
+    {
+      "title": "RayWrist: Geometry-Guided Wrist-Token Completion for Frozen Vision-Language-Action Models",
+      "authors": [
+        "Seunghun Baek",
+        "Minjae Lee",
+        "Won Hwa Kim"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.14342",
+      "categories": [
+        "cs.AI",
+        "cs.RO"
+      ],
+      "summary_zh": "问题：预训练 VLA 严重依赖腕部相机，但部署时腕部视角可能没有。做法：提出 RayWrist，一个学习得到的适配器，在预训练视觉编码器和策略都冻结的前提下补全缺失的腕部特征。利用机器人-相机几何选取以工具为中心的裁剪区域，把特征组织成工具坐标系网格；再由学习的读出模块沿腕部相机射线聚合空间证据，补全策略原生的腕部 token。部署只需保留的 RGB、机器人状态和相机标定，不需要深度或额外相机。",
+      "analysis_zh": "结果：LIBERO 上无腕部 RGB 时，RayWrist 比原生微调分别高 7.7 个百分点（π0.5）和 5.15 个百分点（GR00T N1.7）；在 RoboTwin 2.0 和一台双臂真机上也能适应腕部视角缺失；和策略联合训练时还能提升 RoboCasa 上仅头部相机的学习效果。新意：用几何先验“合成”腕部 token，同一策略可在全视角/缺腕部两种设置间切换。局限：依赖准确的相机标定；摘要未提代码。",
+      "relevance_zh": "和 han 的硬件配置对得上：PiPER 腕部 D405 偶尔被遮挡、掉线或因线缆/重量不想装时，可以用机身 D435i + 手眼标定结果补出腕部 token，继续用 π0.5 这类开源 VLA。它也说明手眼标定精度会直接影响策略表现，正好把标定工作和学习策略联系起来。复现性中等：π0.5 / GR00T 都有开源权重，适配器需要自己实现。",
+      "score": 7.5,
+      "priority": "中",
+      "tags": [
+        "VLA",
+        "腕部相机",
+        "视角缺失",
+        "π0.5",
+        "GR00T",
+        "手眼标定"
+      ]
+    },
+    {
+      "title": "RobotDLSS: Sim-to-Real Rendering from Reference Images",
+      "authors": [
+        "Xinyu Zhang",
+        "Tobias Jülg",
+        "Naman Shah",
+        "Max Argus",
+        "Jason Lee",
+        "Winson Han",
+        "Sumeet Batra",
+        "Rohun Tripathi",
+        "Jiafei Duan",
+        "Dieter Fox"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.14021",
+      "categories": [
+        "cs.RO",
+        "cs.AI",
+        "cs.CV"
+      ],
+      "summary_zh": "问题：仿真渲染图和真实图差异大，视觉 sim2real 差距限制了仿真数据的使用，现有方法泛化差、几何一致性弱。做法：提出 RobotDLSS，一个受游戏 DLSS 启发的单步扩散渲染器：输入仿真图像和少量目标场景、物体的真实参考图，合成与仿真像素对齐、以参考图为依据的逼真视频帧。",
+      "analysis_zh": "结果：在静止和移动相机、多种机器人上，图像质量优于现有图像编辑、视频生成和神经渲染方法，单张 H100 上 14.5 FPS。两个应用：(1) 只用仿真数据训练 diffusion policy、π0.5 和 MolmoBot，能泛化到真机操作任务，明显好于光线追踪加纹理替换增强；(2) 用于在仿真中评估真机策略，比 SIMPLER 的手工视觉匹配更准。局限：推理需要较强 GPU；需要采少量目标场景参考图。代码和模型已公开（allenai.github.io/RobotDLSS）。",
+      "relevance_zh": "对 han 的 sim2real 很有用：在 Isaac Sim / MuJoCo 里批量生成 PiPER 抓取数据，再用实验室里 D435i/D405 拍的几张参考图把画面“真实化”，可以显著减少真机示教采集量。复现性好：代码和模型开源，有 GPU 即可试；需注意它只解决视觉差距，不解决动力学差距。",
+      "score": 7.5,
+      "priority": "中",
+      "tags": [
+        "sim2real",
+        "扩散渲染",
+        "合成数据",
+        "diffusion policy",
+        "π0.5",
+        "开源"
+      ]
+    },
+    {
+      "title": "MobileRUA: An Agent Framework for Household Mobile Manipulation",
+      "authors": [
+        "Zetian Song",
+        "Yijin Wang",
+        "Qize Yu",
+        "Yue Chen",
+        "Minghua He",
+        "Wenxuan Song",
+        "Hongming Chen",
+        "Yan Qin",
+        "Lianrui Fan",
+        "Haocheng Tang",
+        "Lihui Niu",
+        "Shiyu Huang",
+        "Haoang Li",
+        "Ping Luo",
+        "Jiaqi Zhang",
+        "Siwei Ma",
+        "Wen Gao"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.14377",
+      "categories": [
+        "cs.RO",
+        "cs.CV"
+      ],
+      "summary_zh": "问题：家庭移动操作要在跨房间搜索和双臂操作之间来回切换，用单个多模态大模型驱动会遇到三个障碍：受限空间里第一视角看不出可达性、推理慢无法高频控制、局部视角丢失房间上下文。做法：提出 MobileRUA 通用机器人使用智能体框架：把单臂可达性掩码投影到头部视角上辅助选站位和选臂；通过 SLAM 在线构建 TSDF 地图；用目标级和运动级两层原语，减少大模型查询次数同时保留底层控制。",
+      "analysis_zh": "结果：不做逐任务训练或路由，MobileRUA（GPT-6.2-sol）在 100 个 BEHAVIOR-1K 任务上 Q-score 0.5485、成功率 42.00%，高于 RoboHarness V2（0.4572，26.00%）；在 37 个 RobotAgentBench 任务上五维平均 70.5，超过 Codex / Astra 6.2（62.3）。新意：用可达性掩码这类“空间提示”弥补大模型对机器人工作空间的不了解。局限：结果主要来自仿真基准，依赖闭源大模型；平台是轮式双臂而非腿式。",
+      "relevance_zh": "可借鉴的是“把机械臂可达性投影到相机图像上辅助选站位”这一招：GO2+PiPER 抓取前需要决定狗停在哪、机身多高，把 PiPER 的可达工作空间投影到 D435i 图像上，是一个简单实用的站位规划模块。复现性好：作者开源了代码（github.com/kaname-madoka18/MobileRUA）和数据集，可直接读源码借用可达性掩码和 TSDF 建图部分。",
+      "score": 7,
+      "priority": "中",
+      "tags": [
+        "移动操作",
+        "LLM智能体",
+        "可达性",
+        "站位选择",
+        "TSDF",
+        "开源"
+      ]
+    },
+    {
+      "title": "Dynamics-Supervised Continuous Action Learning",
+      "authors": [
+        "Qishen Wang",
+        "Jisong Cai",
+        "Yitian Liu",
+        "Zanxin Chen",
+        "Hengtao Li",
+        "Pengxiang Ding",
+        "Dahua Lin",
+        "Weinan Zhang",
+        "Feng Zhao",
+        "Yao Mu"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.14443",
+      "categories": [
+        "cs.RO",
+        "cs.AI"
+      ],
+      "summary_zh": "问题：模仿学习通常监督离散的动作样本，而物理执行是连续动力学过程；现有连续动作学习要么在表示层限制于预设函数族，要么在生成层依赖逐步数值积分，带来延迟和误差累积。做法：提出 DSAL（Dynamics-Supervised Continuous Action Learning），把连续性放在监督层：用常微分方程建模动作演化，用其闭式解析解在任意查询时刻提供无积分误差的监督，策略可通过一次批量前向并行生成动作块。",
+      "analysis_zh": "结果：在视觉运动策略、VLA 和世界动作模型的仿真实验中取得最高标准成功率，分布偏移下平均成功率最多提升 19.00 个百分点，训练成本降 48.6%，动作头推理加速 8.93–12.56 倍，轨迹更平滑；真机实验也验证了成功率、速度和轨迹质量的同时提升。局限：真机任务细节需看正文；收益对不同动作空间（关节/末端）的敏感性摘要未说明。代码和权重已开源（github.com/Wang-qishen/DSAL）。",
+      "relevance_zh": "对在 PiPER 上跑 ACT / Diffusion Policy 的人很实用：动作头推理加速和更平滑的轨迹，能减轻低速 CAN 控制下的抖动，也方便把策略部署到算力有限的 GO2 EDU 机载平台。复现性好：代码和 checkpoint 都已开源，可以直接替换现有策略的动作监督做对比实验。",
+      "score": 7,
+      "priority": "中",
+      "tags": [
+        "模仿学习",
+        "连续动作",
+        "动作块",
+        "推理加速",
+        "平滑轨迹",
+        "开源"
+      ]
+    },
+    {
+      "title": "C-WARP: Confidence-Aware World-Action-Reward Prediction for Long-Range Visual Servoing on Nonholonomic Robots",
+      "authors": [
+        "Sumin Hu",
+        "Yukang Cao",
+        "Rahul Moorthy Mahesh",
+        "Volkan Isler"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.13812",
+      "categories": [
+        "cs.RO",
+        "cs.CV"
+      ],
+      "summary_zh": "问题：给移动机器人一张目标图像，要它开到这张图对应的位姿；行驶中目标场景会出视野，加上非完整约束，经典视觉伺服很难处理。做法：提出 C-WARP，把目标图像定位到视觉 SLAM 地图中，使估计在失去可见性后仍保留并随观测累积而改进；学习一个模型预测估计值落在目标一定距离内的概率，置信度够高就追踪该估计；没有可信估计时，用目标图像的单目深度作为世界模型，预测各候选动作的信息增益奖励，选最有信息量的动作去“找更好的证据”。",
+      "analysis_zh": "结果：两个高斯泼溅场景中的 1200 对起终点上，成功率比作者的基线高 15.0 个百分点（84.3% vs 69.3%）和 16.7 个百分点（77.7% vs 61.0%）；还部署在一台全机载计算的 1/5 比例车式机器人上。新意：不只看目标位姿协方差，而是主动寻找能同时提升特征质量和降低目标不确定性的位姿。局限：主要是导航级视觉伺服，不涉及操作；定量结果在仿真场景。",
+      "relevance_zh": "和 han 的“粗到精”抓取流程的前半段相关：GO2 先根据一张目标图像走到抓取站位附近（粗阶段），再交给 PiPER+D405 做近距视觉伺服（精阶段）。GO2 虽然是全向运动，但“置信度判断何时追、何时找视角”的决策框架可以直接借用。复现性：摘要未提代码，需自己搭视觉 SLAM（如 ORB-SLAM3 + D435i）。",
+      "score": 6,
+      "priority": "低",
+      "tags": [
+        "视觉伺服",
+        "长距离导航",
+        "视觉SLAM",
+        "主动感知",
+        "置信度估计"
+      ]
+    }
+  ]
+}

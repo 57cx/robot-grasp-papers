@@ -1,0 +1,262 @@
+{
+  "date": "2026-12-11",
+  "source_query": "基于 data/arxiv_raw/2026-12-11.json（arXiv API 自动抓取，fetched_at 2026-12-11T19:54:38+08:00，窗口 2026-12-04T19:54:38+08:00 至 2026-12-11T19:54:38+08:00，共 38 篇候选）。2026-12-12（周六）运行时（约 10:45 北京时间前后）main 上没有当天 raw 文件，因此解读最新一个尚无 digest 的 12-11 批次。从 38 篇中选出与四足腿臂移动操作、末端精细抓取、视觉伺服、示教数据质量和 VLA 部署最相关的 9 篇。每篇标题、作者已通过 arXiv API（export.arxiv.org）对照核对一致；内容只取自 arXiv 摘要和 comments。",
+  "overview_zh": "这一批 38 篇候选里 VLA 仍占多数，但终于出现了一篇正对 han 课题的四足机械臂工作：把机械臂状态（剩余末端位移、可操作度）直接告诉腿部底层策略，动态抓取成功率平均提升 17.68%。另一篇人形 OnCue 则走“不重训全身策略、部署时消除手臂指令对底盘反馈的干扰”的路线，和前者形成“训练时耦合 vs 部署时解耦”的对照，对 GO2+PiPER 这种拼装平台很有参考价值。精细操作侧有三条线：一是视觉伺服理论——给 IBVS 加一个很小的位姿项就能消除局部极小，并给出了权重量级；二是数据质量——UMI 类手持采集的位姿噪声在 4.5 mm/0.7° 内对策略影响不到 10%，GAS 则用遥操作数据给纯运动学示教补上动作标签；三是抓取决策——ReasonGrasp 让 VLM 在已生成的几何抓取候选上做选择以减少空间幻觉，REUSE 判断当前握法是否适合后续使用再决定是否重抓。部署侧，IGAC 用夹爪反馈和腕部视角自适应调动作块长度，WM4VLA 用世界模型预测执行时刻的画面来弥补异步推理的观测滞后。",
+  "items": [
+    {
+      "title": "Informing the Base Policy with Manipulator State for Coordinated Quadrupedal Loco-Manipulation",
+      "authors": [
+        "Siyuan Li",
+        "Qinqin Xiao",
+        "Zhiyong Lu",
+        "Xingyu Dai",
+        "Peng Liu"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.16279",
+      "categories": [
+        "cs.RO",
+        "cs.AI"
+      ],
+      "summary_zh": "问题：四足机械臂常用分层学习——腿部 base policy 只跟踪自己的运动指令，再配一个机械臂控制器，上层策略同时给底盘和手臂发指令；但 base policy 几乎不知道手臂在干什么，全身协同差。做法：从两方面把机械臂状态“告诉”底盘策略：(1) 一个 5 维的 arm-to-base 消息，包括末端剩余位移、其模长和手臂可操作度（manipulability），告诉底盘手臂还要走多远、还能做得多好；(2) 一个相对固定参考定义的分级可操作度奖励，惩罚手臂处于低能力构型，促使底盘主动利用这些信息配合。",
+      "analysis_zh": "结果：指令跟踪实验中，末端跟踪明显更准、底盘指令跟踪也更好；在动态物体抓取基准上，只把 SOTA 方法 DQ-Net 的 base policy 换成新策略，视觉策略的抓取成功率在四个难度上平均提升 17.68%；消融说明两部分互补，并有真机实验验证。新意：改动小而明确——不重做整个分层框架，只给底层加 5 维接口和一个奖励项，可即插即用。局限：摘要未说明真机平台型号、是否开源，也没给真机定量数字。",
+      "relevance_zh": "本批最贴近 han 课题的一篇。GO2 + PiPER 正是“腿部策略 + 独立机械臂控制器”的分层结构，可以直接借用：在 Isaac Lab / legged_gym 里训练 GO2 行走策略时，把 PiPER 的末端剩余位移和可操作度（由 PiPER URDF 的雅可比算出）作为额外观测，并加分级可操作度奖励。复现难度中等：需要自建 GO2+PiPER 的联合仿真模型；是否有开源代码需看正文或作者主页。可作为开题中“腿臂协同”的直接对比基线。",
+      "score": 9.5,
+      "priority": "高",
+      "tags": [
+        "四足机械臂",
+        "腿臂协同",
+        "分层RL",
+        "可操作度",
+        "动态抓取",
+        "GO2+PiPER可借鉴"
+      ]
+    },
+    {
+      "title": "OnCue: Reusing a Humanoid Whole-Body Policy for Precision Manipulation",
+      "authors": [
+        "Keqi Zhu",
+        "Zhengyao Wang",
+        "Zixuan Li",
+        "Chenhan Xiong",
+        "Haoyang Li",
+        "Liyun Yan",
+        "Yizhi Chen",
+        "Zhanxiang Cao",
+        "Yue Gao"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.16075",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：人形全身控制器能保持平衡，但要做精细操作通常得重训；直接覆盖手臂关节指令会改变编码器反馈，让下肢策略“以为”身体出了扰动，引发手臂与身体冲突。做法：OnCue 是部署时方法，保留固定的全身策略，另配独立手臂控制器（可选躯干支撑）；用一个因果的关节响应模型预测“指令引起的关节运动”，从测得的关节位置和速度中减掉，IMU 反馈保持原样不动；另提出局部稳定性筛查，在部署前排除响应时间不稳定的情况。",
+      "analysis_zh": "结果：不重训 base policy，一台真机人形仅用机载传感，在 24 次长距离切球台球击球中打进 18 次；另外三个仿真任务中每次都可靠完成，而直接覆盖法经常失败，且在画画任务上与下肢重训效果相当。新意：把“手臂动作对下肢观测的污染”当作可预测分量减掉，而不是重训。局限：论文是 7 页短文，只有一个真机任务；方法针对人形，四足上需验证。",
+      "relevance_zh": "思路可迁移到 GO2：用官方或开源的 GO2 行走策略时，PiPER 运动会通过机身姿态、关节受力影响腿部策略的观测。OnCue 提示可以不重训腿部策略，而是在部署时建模并补偿手臂造成的扰动分量。与上一篇“训练时把手臂状态喂给底盘”形成对照，开题里可以把两条路线都列为候选方案。复现难度中等，需要自己采数据拟合关节响应模型。",
+      "score": 8,
+      "priority": "高",
+      "tags": [
+        "人形",
+        "全身控制",
+        "策略复用",
+        "精细操作",
+        "部署时补偿"
+      ]
+    },
+    {
+      "title": "How a Small Pose Term Removes the Local Minima of Image-Based Visual Servoing: A Saddle-Node Analysis of Hybrid 2D/3D Control",
+      "authors": [
+        "A. H. Abdul Hafez"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.15817",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：把图像点误差和位姿误差加权组合的混合视觉伺服，经验上能避开 IBVS 的局部极小，但一直没人解释为什么、位姿项要多大。做法：分析最小化 E_h = ½‖s−s*‖² + ρ/2·(‖t‖²/Z̄² + θ²) 的加权 Gauss-Newton 控制律，证明它对任意 ρ>0 都是 E_h 的梯度流；证明小 ρ 下非退化 IBVS 局部极小仍存在，因此必须有正阈值；再结合两种平衡点搜索和 ρ 上的伪弧长延拓，分析局部极小如何消失。",
+      "analysis_zh": "结果：所有测试几何中，每个 IBVS 局部极小都在 ρ ∈ [1.9e-5, 7.6e-4] 处与附近鞍点发生鞍结分岔而消失；与相机后退相关的远鞍点最多持续到 ρ≈1.5e-2。深度估计误差 ±30% 时折点仍低于 ρ=0.1，3 像素图像噪声下取 2 倍折点以上都能到达目标。7 自由度机械臂的闭环仿真（含图像处理、位姿估计、延迟和标定误差）中，IBVS 在三种几何下都停在预测的极小，而 ρ=0.1 或 1 的混合律从所有起点收敛（前提是防止位姿估计器漂到错误解）。局限：纯理论+仿真，无真机；单作者，投稿 IEEE 期刊中。",
+      "relevance_zh": "直接可用：han 的末端精细对准如果用 D405 腕部相机做 IBVS，可在误差函数中加一个 ρ=0.1 左右的位姿项（位姿可来自 AprilTag 或 PnP），以较低代价规避局部极小。复现性高：控制律简单，用 ViSP 或自写 ROS2 节点在 PiPER 上即可实现；注意要给位姿估计加防漂移保护。",
+      "score": 8,
+      "priority": "高",
+      "tags": [
+        "视觉伺服",
+        "IBVS",
+        "混合2D/3D",
+        "理论分析",
+        "D405眼在手"
+      ]
+    },
+    {
+      "title": "When Does Tracking Error Matter in UMI? An Empirical Study of Pose Noise and Manipulation Performance",
+      "authors": [
+        "Hong Li",
+        "Yue Xu",
+        "Yankang Dong",
+        "Yujun Shen",
+        "Nan Xue",
+        "Yong-Lu Li"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.16040",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：机器人学习的数据质量除多样性外，还取决于采集时的传感精度，但 UMI 类手持采集中位姿跟踪误差对策略的影响缺乏系统研究。做法：把多种位姿跟踪器同时装在机器人末端和手持设备上，同步记录同一运动，设计指标评估跟踪精度，再系统研究轨迹噪声对任务性能的影响。",
+      "analysis_zh": "结果：(1) 所有跟踪器相对机器人参考都有不可忽视的误差，速度越快误差越大，HTC VIVE Ultimate Tracker 总体最准；(2) 策略在一定噪声范围内鲁棒，轻微噪声有时还能提升表现——相对位姿噪声低于 4.5 mm/0.7°，或绝对位姿噪声低于 17 mm/3° 时，性能下降不到 10%；(3) 加入干净的遥操作数据并采用两阶段训练能缓解噪声轨迹造成的性能下降。有项目页 lihongcs.github.io/robopose。局限：结论依赖其具体任务和策略架构，摘要未写机器人型号。",
+      "relevance_zh": "对 han 搭数据采集系统很实用：如果为 PiPER 做手持夹爪/UMI 式采集（D405 作为腕部相机，配 VIVE 或视觉 SLAM 跟踪），可以按 4.5 mm/0.7° 的相对误差作为跟踪精度验收标准，并采用“少量 PiPER 主从遥操作干净数据 + 大量手持数据”的两阶段训练。复现性高，属于实验方法学参考，无需复杂代码。",
+      "score": 7.5,
+      "priority": "中",
+      "tags": [
+        "数据采集",
+        "UMI",
+        "位姿跟踪",
+        "数据质量",
+        "模仿学习"
+      ]
+    },
+    {
+      "title": "Generative Action Synthesis: Inferring Robot Actions from Kinematic Demonstrations",
+      "authors": [
+        "Elvis Hsieh",
+        "Wen-Han Hsieh",
+        "Zu Wang",
+        "Jiahe Pan",
+        "André Gonçalves Gomes",
+        "Xiaowen Qiu",
+        "Preston Culbertson",
+        "Zhenjia Xu"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.17334",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：灵巧手的动作捕捉手套、DexUMI 式外骨骼示教比机器人遥操作更容易采，但只记录了手的运动，没有对应的关节指令；接触时施力需要指令与观测构型不同，这部分信息缺失。做法：遥操作数据里，“指令关节目标 − 观测手部状态”的残差恰好包含这部分信息。GAS 用遥操作数据训练一个条件生成模型来生成这种残差，并据此给纯运动学示教合成动作标签；每一帧利用过去和未来的视觉观测加观测到的关节状态来采样合理的指令残差。",
+      "analysis_zh": "结果：GAS 能零样本迁移到训练分布外的多种任务（抓杯子、叠毛巾、拧瓶盖、插试管、拔 USB、魔方）合成可用动作；用合成动作训练的抓杯、插试管、拧瓶盖、叠毛巾策略成功率高，优于“状态即动作”基线和固定启发式偏置。新意：把“动作标签缺失”当作生成问题，用少量遥操作数据为大量廉价示教补标签。局限：面向灵巧手，摘要未给具体数字；需要一部分遥操作数据做训练。",
+      "relevance_zh": "PiPER 是平行夹爪，但问题同样存在：用手持夹爪或视觉追踪采的示教只有“位置”，接触时（插入、按压）实际需要的指令与观测位置有偏差。可借鉴思路：用 PiPER 主从遥操作数据学习“指令−实际”残差，给手持采集数据补标签。复现难度中等偏高，可作为数据采集方向的拓展点。",
+      "score": 7,
+      "priority": "中",
+      "tags": [
+        "动作标签生成",
+        "运动学示教",
+        "遥操作",
+        "接触操作",
+        "数据增广"
+      ]
+    },
+    {
+      "title": "ReasonGrasp: Grounded Vision-Language Reasoning for Constraint-Aware and Multi-Stage Task-Oriented Grasping",
+      "authors": [
+        "Shayan Ahmadi",
+        "Amir Arsalan Nematollahi",
+        "Mehdi Tale Masouleh",
+        "Ahmad Kalhor"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.16436",
+      "categories": [
+        "cs.RO",
+        "cs.AI",
+        "cs.CV"
+      ],
+      "summary_zh": "问题：VLM 做任务导向抓取时语义推理强，但常出现空间和力学“幻觉”导致执行失败。做法：四阶段混合框架——(1) VLM 评估场景可行性并规划抓取前操作；(2) 开放词汇分割模型分出目标，生成几何抓取候选；(3) 把候选画在图像上，让第二个 VLM 在这些真实存在的候选中按任务需求、安全约束和可供性挑选；(4) CNN 预测剩余候选的物理稳定性以保证稳定执行。",
+      "analysis_zh": "结果：在自制 6-DoF Delta 并联机器人上，88 个离线样例和 124 次独立真机试验中，标准任务导向抓取感知成功率 90%、执行成功率 82%；约束感知推理场景感知 87.5%、执行 83.33%；需要抓取前操作的场景感知 91.67%、执行 75.00%。新意：让 VLM 只做“选择题”，把空间回归交给几何视觉模块。局限：平台是 Delta 并联机器人，任务偏桌面俯视抓取；摘要未提开源。",
+      "relevance_zh": "架构可直接搬到 PiPER：D435i/D405 + Grounded-SAM 分割 + AnyGrasp/GraspNet 生成候选 → 把候选画到图上让 VLM 选 → PiPER 执行。这是 han 做“语义指定的精细抓取”最容易落地的流水线之一，各模块都有开源替代，复现性较高。",
+      "score": 7,
+      "priority": "中",
+      "tags": [
+        "任务导向抓取",
+        "VLM",
+        "抓取候选",
+        "开放词汇分割",
+        "可复现"
+      ]
+    },
+    {
+      "title": "REUSE: REgrasping for USE in Task-Conditioned In-Hand Manipulation",
+      "authors": [
+        "Wolin Liang",
+        "Yirui Yuan",
+        "Chenxu Zhang",
+        "Zhoutou Liu",
+        "Yang Gao",
+        "Zhanpeng Jin"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.16579",
+      "categories": [
+        "cs.RO",
+        "cs.AI",
+        "cs.CV",
+        "cs.LG"
+      ],
+      "summary_zh": "问题：工具拿起后经常要换握法才能使用（锤子从敲击握法转成撬钉握法、铅笔要调头）。任务导向抓取只在拿起前选一次握法，手内重定向则默认目标已知，两者都不判断“手里这个握法适不适合接下来的用途”。做法：提出 REUSE 及含三种工具的仿真基准：用模拟器谓词标注的握持状态微调 VLM，基于第三人称和腕部视角判断当前握法是否满足用途；用从最终使用倒推串联的 RL 教师完成拿起、重抓和使用，再把重抓蒸馏成 VLA 策略。",
+      "analysis_zh": "结果：直接使用时锤子/铅笔成功率 50.2%/46.7%，总是重抓 50.0%/44.3%，先判断再决定提升到 99.7%/89.7%，距 oracle 仅 1.3 个点；去掉腕部视角铅笔降到 42.8%；VLA 自行完成重抓后使用成功率 97.0%/75.9%；剪刀则“总是张开”最好（98.9% vs 94.3%）。通用多模态模型只答对规划器测试题的 28.9%，微调后 77.1%。局限：仅仿真、灵巧手、三种工具。",
+      "relevance_zh": "PiPER 是平行夹爪，不能手内重抓，但“先判断当前握持状态是否适合下一步，再决定是否放下重抓”的思路适用；摘要中腕部视角对判断至关重要的结论，也支持 han 在 PiPER 末端装 D405。直接复现价值较低，属思路参考。",
+      "score": 5.5,
+      "priority": "低",
+      "tags": [
+        "重抓",
+        "任务导向抓取",
+        "VLM判断",
+        "腕部相机",
+        "灵巧手"
+      ]
+    },
+    {
+      "title": "How Far Next: Interaction-Guided Adaptive Action Chunking for Vision-Language-Action Policies",
+      "authors": [
+        "Ruoyu Wang",
+        "Mingyu Ma",
+        "Xintong Liu",
+        "Shengyao Zhou",
+        "Ying Wang",
+        "Rui Qian",
+        "Dawen Tian",
+        "Wenqi Ren"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.16123",
+      "categories": [
+        "cs.RO"
+      ],
+      "summary_zh": "问题：VLA 的动作分块（action chunking）中，块太长对新信息反应慢，块太短则因模式切换产生动作不连续，最优长度难选，经验固定值限制了性能。做法：IGAC（交互引导的自适应动作分块）根据候选动作之间的分歧程度确定初始执行长度，再用夹爪反馈和腕部视角观测驱动一个隐半马尔可夫模型，自适应调整执行长度。",
+      "analysis_zh": "结果：摘要称在多个仿真环境和真机上显著优于现有 SOTA，但摘要未给具体数字。代码和预训练模型承诺录用后开源。新意：用接触/交互信号（夹爪、腕部视角）决定何时重新规划，符合“接近接触时要更快反应”的直觉。局限：缺定量信息，需看正文。",
+      "relevance_zh": "han 用 ACT / Diffusion Policy 控制 PiPER 时同样要选 chunk 长度。IGAC 的思路可低成本试验：用 PiPER 夹爪开合/电流和 D405 腕部画面作为信号，在接近和接触阶段缩短执行长度、自由空间移动时拉长。复现难度低到中等，等代码放出后更容易。",
+      "score": 6.5,
+      "priority": "中",
+      "tags": [
+        "动作分块",
+        "VLA",
+        "自适应",
+        "夹爪反馈",
+        "腕部相机"
+      ]
+    },
+    {
+      "title": "Real-Time VLAs with World Model Foresight",
+      "authors": [
+        "Kangye Ji",
+        "Lei Bai",
+        "Huanan Liu",
+        "Ye Li",
+        "Hanyun Cui",
+        "Liuyang Song",
+        "Chenglei Wu",
+        "Hongbo Zhang",
+        "Yuan Meng",
+        "Zhi Wang"
+      ],
+      "arxiv_url": "https://arxiv.org/abs/2612.17132",
+      "categories": [
+        "cs.RO",
+        "cs.AI",
+        "cs.CV"
+      ],
+      "summary_zh": "问题：VLA 推理延迟高；异步动作分块虽让推理与执行重叠，但每个新动作块都基于过时的观测规划，造成观测与执行错位。做法：WM4VLA 按执行对齐的时序调度：机器人执行已提交动作时，世界模型先预测执行时刻的观测，VLA 再基于该预测规划下一块；世界模型是“时域条件”的，学习动作条件动力学，直接预测指定时域的观测而不生成中间帧，并配合端到端加速。",
+      "analysis_zh": "结果：在单张 RTX 4090 上把延迟从 4.18 s 降到 31.3 ms；在 Kinetix、Meta-World 仿真和真机动态传送带抓取任务上，无论是否重训策略都优于实时异步 VLA 基线。新意：用世界模型“前瞻”弥补推理延迟。局限：依赖 4090 级 GPU，世界模型精度与速度强耦合；摘要未提开源。",
+      "relevance_zh": "GO2 行走时场景持续变化，机载推理延迟导致的观测滞后会比固定基座更严重，WM4VLA 的思路适合“边走边抓”或抓运动物体。但对 GO2 机载算力（Orin 级）而言较重，较现实的做法是在外部 4090 工作站推理。复现难度较高，属进阶参考。",
+      "score": 6,
+      "priority": "低",
+      "tags": [
+        "VLA",
+        "实时推理",
+        "世界模型",
+        "异步执行",
+        "动态抓取"
+      ]
+    }
+  ]
+}
